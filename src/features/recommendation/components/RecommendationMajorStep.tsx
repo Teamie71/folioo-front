@@ -44,7 +44,7 @@ export function RecommendationMajorStep() {
 
         <div className='mt-[2.5rem] px-[1rem]'>
           <div className='flex flex-col gap-[0.25rem]'>
-            <h2 className='typo-h4 text-gray9'>전공이 무엇인가요?</h2>
+            <h2 className='typo-h4 text-gray9'>전공을 반영할까요?</h2>
             <p className='typo-c2 text-gray6'>
               선택한 전공을 직무 찾기에 반영해요.
               <br />

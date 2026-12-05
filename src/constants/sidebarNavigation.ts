@@ -18,7 +18,7 @@ export type SidebarMenuItem = {
 /** 데스크톱 사이드바와 모바일 메뉴가 같은 항목과 순서를 사용한다. */
 export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
   {
-    label: '직무 추천',
+    label: '직무 찾기',
     href: '/recommendation',
     expandedIcon: '/sidebar/job-recommendation.svg',
     collapsedIcon: '/sidebar/job-recommendation-hover.svg',

@@ -79,7 +79,7 @@ function MenuIcon({
       ? 'sidebar-menu-icon-active'
       : undefined;
 
-  if (collapsed && item.label === '직무 추천') {
+  if (collapsed && item.label === '직무 찾기') {
     return (
       <span className='relative block size-[24px] shrink-0 overflow-hidden'>
         <Image

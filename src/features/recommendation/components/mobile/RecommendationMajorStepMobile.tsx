@@ -25,9 +25,9 @@ function RecommendationMajorChipItem({
       aria-pressed={selected}
       onClick={() => onSelect(major.id)}
       className={cn(
-        'typo-b2 box-border shrink-0 cursor-pointer rounded-[8px] border-[1.5px] bg-white px-[0.75rem] py-[0.375rem] font-normal whitespace-nowrap text-gray9',
+        'typo-b2 text-gray9 box-border shrink-0 cursor-pointer rounded-[8px] border-[1.5px] bg-white px-[0.75rem] py-[0.375rem] font-normal whitespace-nowrap',
         selected
-          ? 'border-main bg-sub1 font-semibold text-main'
+          ? 'border-main bg-sub1 text-main font-semibold'
           : 'border-gray4',
       )}
     >
@@ -59,7 +59,7 @@ export function RecommendationMajorStepMobile() {
           <RecommendationMobileProgressBar currentStep={1} />
         </div>
 
-        <h2 className='typo-h4 mt-[1.5rem] text-gray9'>전공이 무엇인가요?</h2>
+        <h2 className='typo-h4 text-gray9 mt-[1.5rem]'>전공을 반영할까요?</h2>
 
         <div className='mt-[0.25rem] flex max-w-[17.375rem] flex-col gap-[1.5rem]'>
           <p className='typo-c2 text-gray6'>
