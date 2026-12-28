@@ -15,6 +15,7 @@ import {
   AgentWorkingIndicator,
   type AgentComposerFile,
 } from '@/features/experience/list/components/agent';
+import styles from '@/styles/experience-agent.module.css';
 
 const meta = {
   title: 'Experience/Agent/Components',
@@ -98,7 +99,9 @@ export const StatusIndicators: Story = {
 
 export const UserMessages: Story = {
   render: () => (
-    <div className='flex w-[360px] flex-col gap-[24px] rounded-[12px] bg-[#f7f7f8] p-[24px]'>
+    <div
+      className={`w-[360px] rounded-[12px] bg-[#f7f7f8] p-[24px] ${styles.messages}`}
+    >
       <AgentUserMessage content='고객 문의 200건을 분석해서 자주 묻는 질문을 정리했어.' />
       <AgentUserMessage
         content='오늘 발표한 디자인 시스템 토큰 정리 내용 저장해줘.'
