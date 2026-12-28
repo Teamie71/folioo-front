@@ -96,7 +96,7 @@ export function ExperienceAgentMain({
       conversation.failure),
   );
   const [sentOnce, setSentOnce] = useState(false);
-  const docked = sentOnce || hasConversation;
+  const docked = sentOnce || hasConversation || Boolean(effectiveLoadError);
 
   const limit = Math.max(1, Math.floor(dailyChatLimit));
   const usedCount = Math.max(0, Math.min(limit, Math.floor(dailyChatCount)));
@@ -224,18 +224,9 @@ export function ExperienceAgentMain({
     return <ExperienceAgentSkeleton mobile={mobile} />;
   }
 
-  if (effectiveLoadError) {
-    return (
-      <AgentErrorState
-        message={effectiveLoadError.message}
-        onRetry={effectiveLoadError.onRetry}
-      />
-    );
-  }
-
   return (
     <div
-      className={`${styles.mainScroll} ${styles.contentFadeIn} min-h-0 flex-1 overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
+      className={`${styles.mainScroll} ${styles.contentFadeIn} flex min-h-0 flex-1 flex-col overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
       style={{
         paddingBottom: docked
           ? mobile
@@ -245,7 +236,12 @@ export function ExperienceAgentMain({
       }}
       data-agent-main
     >
-      {hasConversation && conversation ? (
+      {effectiveLoadError ? (
+        <AgentErrorState
+          message={effectiveLoadError.message}
+          onRetry={effectiveLoadError.onRetry}
+        />
+      ) : hasConversation && conversation ? (
         <ExperienceAgentConversation
           {...conversation}
           onRetryBlocked={showNotice}
@@ -289,7 +285,7 @@ export function ExperienceAgentMain({
                 )
             : undefined
         }
-        canSend={canSend}
+        canSend={canSend && !effectiveLoadError}
         isWorking={isWorking}
         docked={docked}
         hasConversation={hasConversation}
@@ -314,7 +310,7 @@ export function ExperienceAgentMain({
         />
       )}
 
-      {!hasConversation && (
+      {!hasConversation && !effectiveLoadError && (
         <AgentPromptCards
           className='mt-[20px]'
           onSelectPrompt={(prompt, requiresFile) => {

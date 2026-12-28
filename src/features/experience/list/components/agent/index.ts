@@ -1,6 +1,7 @@
 export {
   AgentActionButton,
   type AgentActionButtonProps,
+  type AgentActionButtonSize,
 } from './AgentActionButton';
 export {
   AgentComposer,

@@ -32,6 +32,10 @@ export const ActionButtons: Story = {
     <div className='flex flex-wrap items-center gap-[12px] rounded-[12px] bg-[#f7f7f8] p-[24px]'>
       <AgentActionButton>다시 시도</AgentActionButton>
       <AgentActionButton>다시 시도하기</AgentActionButton>
+      <AgentActionButton size='s'>다시 시도하기 (S)</AgentActionButton>
+      <AgentActionButton size='s' loading>
+        다시 시도하기
+      </AgentActionButton>
       <AgentActionButton
         trailingIcon={<AgentChevronRightIcon className='size-[16px]' />}
       >
