@@ -1,5 +1,6 @@
 import AgentStatusSpinner from '@/components/icons/agent/AgentStatusSpinner';
 import type { AgentStatus } from '@/features/experience/list/model/agentStatusStore';
+import styles from '@/styles/experience-agent.module.css';
 
 export function agentStatusLabel(kind: AgentStatus['kind'] | undefined) {
   if (kind === 'working') return '작업 진행 중';
@@ -26,7 +27,7 @@ export function AgentStatusIndicator({
     return (
       <span
         aria-hidden
-        className={`${kind === 'success' ? 'bg-success' : 'bg-error'} ml-[14px] size-[6px] shrink-0 rounded-full opacity-60`}
+        className={`${kind === 'success' ? 'bg-success' : 'bg-error'} ${styles.statusDotBreathing} ml-[14px] size-[6px] shrink-0 rounded-full`}
       />
     );
   return null;
