@@ -78,7 +78,6 @@ function ConnectedAgent({
   visible,
   view,
   conversationOverride,
-  dailyChatCount,
   input,
   onInputChange,
   attachment,
@@ -88,7 +87,6 @@ function ConnectedAgent({
   visible: boolean;
   view: WorkspaceView;
   conversationOverride?: AgentConversation;
-  dailyChatCount: number;
   input: string;
   onInputChange: (value: string) => void;
   attachment: File | null;
@@ -140,12 +138,6 @@ function ConnectedAgent({
   return (
     <ExperienceAgentMain
       conversation={conversationOverride ?? agent.conversation}
-      dailyChatCount={
-        agent.limitReached
-          ? agent.dailyChatLimit
-          : (agent.dailyChatCount ?? dailyChatCount)
-      }
-      dailyChatLimit={agent.dailyChatLimit}
       input={input}
       onInputChange={onInputChange}
       attachment={attachment}
@@ -165,13 +157,10 @@ function ConnectedAgent({
 
 export function ExperienceListAgentPanel({
   conversations = {},
-  dailyChatCount = 0,
   view = 'list',
   mode = AGENT_PANEL_MODE,
 }: {
   conversations?: Readonly<Record<string, AgentConversation>>;
-  /** 로그인 사용자 전체 활동의 서버 기준 일일 합산 횟수 */
-  dailyChatCount?: number;
   view?: WorkspaceView;
   mode?: AgentPanelMode;
 }) {
@@ -473,7 +462,6 @@ export function ExperienceListAgentPanel({
                   visible={open}
                   view={view}
                   conversationOverride={conversations[experience.id]}
-                  dailyChatCount={dailyChatCount}
                   input={drafts[experience.id] ?? ''}
                   onInputChange={(value) =>
                     setDrafts((prev) => ({ ...prev, [experience.id]: value }))

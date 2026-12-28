@@ -27,6 +27,9 @@ export type AgentConversation = {
   workingText?: string;
   failure?: {
     nodeId: string;
+    code?: string;
+    message?: string;
+    retryable?: boolean;
     /** 실패한 노드를 전달받아 재실행하고 대화 상태를 갱신한다. */
     onRetry?: (nodeId: string) => Promise<void>;
   };
@@ -132,20 +135,20 @@ function AgentFailure({
   };
   return (
     <div className={styles.failure}>
-      <p className={styles.assistantMessage}>
-        앗, 작업 중 오류가 발생했어요.
-        <br />
-        아래 버튼을 눌러 다시 시도해 주세요.
+      <p role='alert' className={styles.assistantMessage}>
+        {failure.message ?? '앗, 작업 중 오류가 발생했어요.'}
       </p>
-      <button
-        type='button'
-        onClick={retry}
-        disabled={pending || !failure.onRetry}
-        aria-busy={pending}
-        className={styles.retryButton}
-      >
-        다시 시도하기
-      </button>
+      {failure.onRetry && (
+        <button
+          type='button'
+          onClick={retry}
+          disabled={pending}
+          aria-busy={pending}
+          className={styles.retryButton}
+        >
+          다시 시도하기
+        </button>
+      )}
       {retryFailed && (
         <p role='alert' className={styles.revertError}>
           다시 시도하지 못했어요. 잠시 후 다시 시도해 주세요.

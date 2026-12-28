@@ -14,10 +14,6 @@ import { FileText, Square, X } from 'lucide-react';
 import { SendArrowIcon } from '@/components/icons/SendArrowIcon';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ExperienceAgentSkeleton } from './ExperienceAgentSkeleton';
-import {
-  AGENT_DAILY_LIMIT,
-  AGENT_LIMIT_DISPLAY_REMAINING,
-} from '@/features/experience/list/model/agentUsage';
 
 const SCENARIOS = [
   {
@@ -40,8 +36,6 @@ const SCENARIOS = [
 
 type Props = {
   conversation?: AgentConversation;
-  dailyChatCount?: number;
-  dailyChatLimit?: number;
   input: string;
   onInputChange: (value: string) => void;
   attachment: File | null;
@@ -61,8 +55,6 @@ type Props = {
 
 export function ExperienceAgentMain({
   conversation,
-  dailyChatCount = 0,
-  dailyChatLimit = AGENT_DAILY_LIMIT,
   input,
   onInputChange,
   attachment,
@@ -86,11 +78,6 @@ export function ExperienceAgentMain({
   );
   const [sentOnce, setSentOnce] = useState(false);
   const docked = sentOnce || hasConversation;
-  const limit = Math.max(1, Math.floor(dailyChatLimit));
-  const usedCount = Math.max(0, Math.min(limit, Math.floor(dailyChatCount)));
-  const showCount = usedCount >= limit - AGENT_LIMIT_DISPLAY_REMAINING;
-  const limitReached = usedCount >= limit;
-  const limitMessage = `오늘 사용 가능한 ${limit}회를 모두 사용했어요. 내일 다시 이어서 도와드릴게요.`;
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const composer = useRef<HTMLDivElement>(null);
@@ -149,7 +136,6 @@ export function ExperienceAgentMain({
     accessToken &&
     ready &&
     onSend &&
-    !limitReached &&
     !isWorking &&
     !submitting &&
     (input.trim() || attachment),
@@ -221,12 +207,12 @@ export function ExperienceAgentMain({
       >
         <div
           ref={composerContent}
-          className={`relative flex max-h-[204px] min-h-[48px] w-full rounded-[20px] bg-white ${expanded ? 'flex-col pt-[16px] pb-[48px]' : showCount ? 'items-center pr-[126px]' : 'items-center pr-[80px]'}`}
+          className={`relative flex max-h-[204px] min-h-[48px] w-full rounded-[20px] bg-white ${expanded ? 'flex-col pt-[16px] pb-[48px]' : 'items-center pr-[80px]'}`}
         >
           <div
             ref={measure}
             aria-hidden
-            style={{ width: `calc(100% - ${showCount ? 154 : 108}px)` }}
+            style={{ width: 'calc(100% - 108px)' }}
             className='pointer-events-none invisible absolute top-0 left-[16px] text-[14px] leading-[22px] break-words whitespace-pre-wrap'
           >
             {input || ' '}
@@ -279,18 +265,10 @@ export function ExperienceAgentMain({
               aria-label='에이전트 채팅 입력'
               placeholder='내용 또는 파일을 추가해 주세요.'
               onChange={(event) => {
-                const value = event.target.value;
-                if (value.length > 500) {
-                  showNotice('입력 가능한 최대 글자수(500자)를 초과했어요.');
-                  return;
-                }
-                if (limitReached) showNotice(limitMessage);
-                else setNotice(null);
-                onInputChange(value);
+                setNotice(null);
+                onInputChange(event.target.value);
               }}
               onKeyDown={(event) => {
-                if (limitReached && event.key === 'Enter')
-                  showNotice(limitMessage);
                 if (
                   event.key === 'Enter' &&
                   !event.shiftKey &&
@@ -322,8 +300,7 @@ export function ExperienceAgentMain({
                 showNotice('업로드 가능한 최대 용량(5MB)을 초과했어요.');
                 return;
               }
-              if (limitReached) showNotice(limitMessage);
-              else setNotice(null);
+              setNotice(null);
               onAttachmentChange(file);
             }}
           />
@@ -333,14 +310,6 @@ export function ExperienceAgentMain({
           className='pointer-events-none absolute inset-0 rounded-[20px] shadow-[inset_0px_2px_4px_0px_rgba(0,0,0,0.25)]'
         />
         <div className='absolute right-0 bottom-[8px] z-10 flex items-center'>
-          {showCount && (
-            <span
-              aria-label={`오늘 채팅 ${usedCount}회 사용, 최대 ${limit}회`}
-              className={`${styles.dailyCount} ${limitReached ? styles.dailyCountLimit : ''}`}
-            >
-              {usedCount}/{limit}
-            </span>
-          )}
           <button
             type='button'
             onClick={() => fileInput.current?.click()}
@@ -372,11 +341,6 @@ export function ExperienceAgentMain({
               onClick={() => void send()}
               disabled={!canSend}
               aria-label='전송'
-              title={
-                limitReached
-                  ? '오늘 사용 가능한 채팅 횟수를 모두 사용했어요.'
-                  : undefined
-              }
               className='bg-main disabled:bg-gray4 relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed'
             >
               <SendArrowIcon className='h-[17px] w-[14px]' />
@@ -415,8 +379,7 @@ export function ExperienceAgentMain({
                     type='button'
                     onClick={() => {
                       onInputChange(prompt);
-                      if (limitReached) showNotice(limitMessage);
-                      else setNotice(null);
+                      setNotice(null);
                       textarea.current?.focus({ preventScroll: true });
                       if (scenario.file) fileInput.current?.click();
                     }}

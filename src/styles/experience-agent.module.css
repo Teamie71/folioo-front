@@ -290,19 +290,6 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
-.dailyCount {
-  margin-right: 12px;
-  flex-shrink: 0;
-  color: var(--color-gray6);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  letter-spacing: 0;
-  text-align: right;
-}
-.dailyCountLimit {
-  color: var(--color-error);
-}
 .sentAttachment {
   display: flex;
   align-items: center;

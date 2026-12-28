@@ -59,10 +59,6 @@ export function MobileConnectedAgent({ experienceId, view }: Props) {
     <ExperienceAgentMain
       mobile
       conversation={agent.conversation}
-      dailyChatCount={
-        agent.limitReached ? agent.dailyChatLimit : (agent.dailyChatCount ?? 0)
-      }
-      dailyChatLimit={agent.dailyChatLimit}
       input={input}
       onInputChange={setInput}
       attachment={attachment}
