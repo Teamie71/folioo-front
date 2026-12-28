@@ -13,7 +13,7 @@ export type AgentSelectedExperienceItem = {
 };
 
 export const DEFAULT_SELECTION_TIMEOUT_MESSAGE =
-  '대기 시간이 만료되어 파일 내의 모든 경험이 선택되었어요.';
+  '대기 시간이 만료되어 모든 경험이 선택되었어요.';
 
 export type AgentSelectedExperiencesAccordionProps = {
   items: readonly AgentSelectedExperienceItem[];
@@ -55,6 +55,9 @@ export function AgentSelectedExperiencesAccordion({
 
         <AccordionPrimitive.Content className='data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down overflow-hidden'>
           <div className='mt-[8px] flex flex-col gap-[8px]'>
+            {timedOut && (
+              <p className='typo-c2 text-gray9 break-keep'>{timeoutMessage}</p>
+            )}
             <ul className='flex flex-col'>
               {items.map((item) => (
                 <li
@@ -77,9 +80,6 @@ export function AgentSelectedExperiencesAccordion({
                 </li>
               ))}
             </ul>
-            {timedOut && (
-              <p className='typo-c2 text-gray6 break-keep'>{timeoutMessage}</p>
-            )}
           </div>
         </AccordionPrimitive.Content>
       </AccordionPrimitive.Item>

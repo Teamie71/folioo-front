@@ -101,7 +101,7 @@ export function AgentResponseTurn({
       {selectionCard && <AgentSelectionCard {...selectionCard} />}
 
       {stopped && (
-        <p role='status' className='typo-c1 text-gray6'>
+        <p role='status' className={styles.assistantMessage}>
           중지된 요청이에요.
         </p>
       )}

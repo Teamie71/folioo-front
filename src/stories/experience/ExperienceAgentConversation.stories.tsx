@@ -348,7 +348,7 @@ export const SelectedExperiencesSummary: Story = {
                 {
                   id: '3',
                   label: '모바일 반응형 워크스페이스 개선',
-                  selected: false,
+                  selected: true,
                 },
               ],
             },
