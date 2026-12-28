@@ -20,21 +20,40 @@ export function AgentValidationToast({
   }, [onDismiss]);
 
   useLayoutEffect(() => {
+    const viewport = window.visualViewport;
     const update = () => {
-      if (!anchor.current || !toast.current) return;
-      const rect = anchor.current.getBoundingClientRect();
-      toast.current.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`;
-      toast.current.style.bottom = `${window.innerHeight - rect.top + 20}px`;
-      toast.current.style.maxWidth = `${Math.max(0, rect.right - 8)}px`;
+      const composer = anchor.current;
+      const element = toast.current;
+      if (!composer || !element) return;
+
+      const margin = 8;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const right = left + (viewport?.width ?? window.innerWidth);
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const rect = composer.getBoundingClientRect();
+      const toastRight = Math.min(rect.right, right - margin);
+      element.style.right = `${window.innerWidth - toastRight}px`;
+      element.style.maxWidth = `${Math.max(0, toastRight - left - margin)}px`;
+
+      const toastBottom = Math.max(
+        top + margin + element.offsetHeight,
+        Math.min(rect.top - 20, bottom - margin),
+      );
+      element.style.bottom = `${window.innerHeight - toastBottom}px`;
     };
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
     const observer = new ResizeObserver(update);
     if (anchor.current) observer.observe(anchor.current);
     return () => {
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
       observer.disconnect();
     };
   }, [anchor]);

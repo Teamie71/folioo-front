@@ -17,6 +17,10 @@ import {
   type AgentPanelMode,
 } from '@/features/experience/list/constants';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
+import {
+  useAgentAttachments,
+  type AgentAttachmentControls,
+} from '@/features/experience/list/hooks/useAgentAttachments';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import type { Experience } from '@/features/experience/list/types';
 import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
@@ -80,8 +84,7 @@ function ConnectedAgent({
   conversationOverride,
   input,
   onInputChange,
-  attachment,
-  onAttachmentChange,
+  attachments,
 }: {
   experienceId: string;
   visible: boolean;
@@ -89,8 +92,7 @@ function ConnectedAgent({
   conversationOverride?: AgentConversation;
   input: string;
   onInputChange: (value: string) => void;
-  attachment: File | null;
-  onAttachmentChange: (file: File | null) => void;
+  attachments: AgentAttachmentControls;
 }) {
   const agent = useExperienceAgent(experienceId, view);
   const status = useAgentStatusStore(
@@ -140,8 +142,7 @@ function ConnectedAgent({
       conversation={conversationOverride ?? agent.conversation}
       input={input}
       onInputChange={onInputChange}
-      attachment={attachment}
-      onAttachmentChange={onAttachmentChange}
+      attachments={attachments}
       onSend={agent.send}
       onStop={agent.stop}
       ready={agent.ready}
@@ -256,9 +257,7 @@ export function ExperienceListAgentPanel({
       : undefined;
   const showInitialSkeleton = !sessionRestoreAttempted || isContentLoading;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [attachments, setAttachments] = useState<Record<string, File | null>>(
-    {},
-  );
+  const attachments = useAgentAttachments(experience?.id);
   const [panelWidth, setPanelWidth] = useState(PANEL_MIN_WIDTH);
   const reduceMotion = useReducedMotion();
   const [isResizing, setIsResizing] = useState(false);
@@ -466,13 +465,7 @@ export function ExperienceListAgentPanel({
                   onInputChange={(value) =>
                     setDrafts((prev) => ({ ...prev, [experience.id]: value }))
                   }
-                  attachment={attachments[experience.id] ?? null}
-                  onAttachmentChange={(file) =>
-                    setAttachments((prev) => ({
-                      ...prev,
-                      [experience.id]: file,
-                    }))
-                  }
+                  attachments={attachments}
                 />
               )}
             </motion.div>

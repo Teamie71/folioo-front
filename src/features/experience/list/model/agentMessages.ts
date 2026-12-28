@@ -1,24 +1,67 @@
 import type { MessageItem } from '@/api/ai/models';
 import type { AgentChatMessage } from '../components/ExperienceAgentConversation';
+import type {
+  AgentMessageAttachment,
+  ReadyAgentAttachment,
+} from './agentAttachments';
 
-export type LiveAgentTurn = { text?: string; answers: readonly string[] };
+export type AgentHistoryItem = Omit<MessageItem, 'attachments'> & {
+  attachments?: (NonNullable<MessageItem['attachments']>[number] & {
+    attachment_id?: string | null;
+    size_bytes?: number | null;
+    failed?: boolean;
+  })[];
+};
+
+export type LiveAgentTurn = {
+  text?: string;
+  answers: readonly string[];
+  attachments?: readonly ReadyAgentAttachment[];
+  failedAttachmentIds?: readonly string[];
+};
 export type LiveAgentTurns = Record<string, LiveAgentTurn>;
+
+function attachmentsForTurn(
+  item?: AgentHistoryItem,
+  live?: LiveAgentTurn,
+): AgentMessageAttachment[] {
+  const stored = item?.attachments ?? [];
+  const failed = new Set(live?.failedAttachmentIds);
+  if (live?.attachments?.length) {
+    const failedInHistory = new Set(
+      stored.filter((file) => file.failed).map((file) => file.attachment_id),
+    );
+    return live.attachments.map((file) => ({
+      ...file,
+      failed:
+        failed.has(file.attachmentId) || failedInHistory.has(file.attachmentId),
+    }));
+  }
+  return stored.map((file) => ({
+    name: file.filename,
+    size: file.size_bytes ?? undefined,
+    attachmentId: file.attachment_id ?? undefined,
+    failed:
+      file.failed ||
+      (file.attachment_id ? failed.has(file.attachment_id) : false),
+  }));
+}
 
 function messagesForTurn(
   requestId: string,
-  item?: MessageItem,
+  item?: AgentHistoryItem,
   live?: LiveAgentTurn,
 ) {
   const messages: AgentChatMessage[] = [];
   const text = item?.user_message || live?.text;
-  const attachment = item?.attachments?.[0];
-  if (text || attachment) {
+  const attachments = attachmentsForTurn(item, live);
+  if (text || attachments.length) {
     messages.push({
       id: `${requestId}:user`,
       role: 'user',
       content: text ?? '',
       source: item?.channel === 'KAKAO' ? 'kakao' : undefined,
-      attachment: attachment ? { name: attachment.filename } : undefined,
+      ...(attachments.length && { attachments }),
     });
   }
 
@@ -37,7 +80,7 @@ function messagesForTurn(
 }
 
 export function mergeAgentMessages(
-  items: readonly MessageItem[],
+  items: readonly AgentHistoryItem[],
   turns: LiveAgentTurns,
 ) {
   const history = new Map(items.map((item) => [item.request_id, item]));
@@ -52,16 +95,25 @@ export function mergeAgentMessages(
 }
 
 export function keepUnconfirmedAgentTurns(
-  items: readonly MessageItem[],
+  items: readonly AgentHistoryItem[],
   turns: LiveAgentTurns,
 ) {
   const history = new Map(items.map((item) => [item.request_id, item]));
   return Object.fromEntries(
     Object.entries(turns).filter(([id, turn]) => {
       const saved = history.get(id);
+      const savedAttachments = new Map(
+        saved?.attachments?.map((file) => [file.attachment_id, file]),
+      );
       return (
         !saved ||
         (Boolean(turn.text) && !saved.user_message) ||
+        turn.attachments?.some(
+          (file) => !savedAttachments.has(file.attachmentId),
+        ) ||
+        turn.failedAttachmentIds?.some(
+          (fileId) => !savedAttachments.get(fileId)?.failed,
+        ) ||
         (saved.status !== 'failed' &&
           (saved.ai_responses?.length ?? 0) < turn.answers.length)
       );

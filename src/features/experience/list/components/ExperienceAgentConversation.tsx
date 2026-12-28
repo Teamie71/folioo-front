@@ -8,6 +8,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import styles from '@/styles/experience-agent.module.css';
 import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatusStore';
+import {
+  formatAgentAttachmentSize,
+  type AgentMessageAttachment,
+} from '../model/agentAttachments';
 
 export type AgentChatMessage = {
   id: string;
@@ -16,6 +20,7 @@ export type AgentChatMessage = {
   /** 서버가 카카오톡 전송 출처를 제공하면 표시한다. */
   source?: 'kakao';
   attachment?: { name: string; size?: number };
+  attachments?: readonly AgentMessageAttachment[];
   /** 성공 응답에만 제공. 실제 복원이 성공한 뒤 resolve해야 한다. */
   onRevert?: () => Promise<void>;
   reverted?: boolean;
@@ -187,7 +192,11 @@ export function ExperienceAgentConversation({
   workingText = '입력 내용을 확인하고 있어요.',
   failure,
   onRetryBlocked,
-}: AgentConversation & { onRetryBlocked?: (message: string) => void }) {
+  onReattach,
+}: AgentConversation & {
+  onRetryBlocked?: (message: string) => void;
+  onReattach?: (file: AgentMessageAttachment) => void;
+}) {
   return (
     <div className={styles.conversation}>
       <div
@@ -199,27 +208,42 @@ export function ExperienceAgentConversation({
         {messages.map((message, index) =>
           message.role === 'user' ? (
             <div key={message.id} className={styles.userMessageRow}>
-              {message.attachment && (
-                <div className={styles.sentAttachment}>
+              {(
+                message.attachments ??
+                (message.attachment ? [message.attachment] : [])
+              ).map((file: AgentMessageAttachment, index) => (
+                <div
+                  key={`${file.attachmentId ?? file.name}:${index}`}
+                  className={styles.sentAttachment}
+                >
                   <span aria-hidden>
-                    {/\.pdf$/i.test(message.attachment.name) ? (
+                    {/\.pdf$/i.test(file.name) ? (
                       <PdfIcon />
                     ) : (
                       <FileText size={32} />
                     )}
                   </span>
                   <div className={styles.sentAttachmentText}>
-                    <p title={message.attachment.name}>
-                      {message.attachment.name}
-                    </p>
-                    {message.attachment.size != null && (
-                      <span>
-                        {(message.attachment.size / 1024 / 1024).toFixed(1)} MB
-                      </span>
+                    <p title={file.name}>{file.name}</p>
+                    {file.size !== undefined && (
+                      <span>{formatAgentAttachmentSize(file.size)}</span>
+                    )}
+                    {file.failed && (
+                      <p className='text-error text-[12px]'>파일 분석 실패</p>
+                    )}
+                    {file.failed && file.attachmentId && onReattach && (
+                      <button
+                        type='button'
+                        className='text-main text-[12px] underline'
+                        onClick={() => onReattach(file)}
+                        aria-label={`${file.name} 다시 첨부`}
+                      >
+                        다시 첨부
+                      </button>
                     )}
                   </div>
                 </div>
-              )}
+              ))}
               {message.content && (
                 <p className={styles.userBubble}>{message.content}</p>
               )}

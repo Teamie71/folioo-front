@@ -7,7 +7,6 @@ import {
   experienceMapAiControllerRevert,
 } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import { cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost } from '@/api/ai/endpoints/experience-map/experience-map';
-import type { MessageItem } from '@/api/ai/models';
 import { loadExperienceMap } from '@/features/experience/list/api/experienceMapSync';
 import {
   streamExperienceAgentChat,
@@ -33,8 +32,10 @@ import type { AgentConversation } from '@/features/experience/list/components/Ex
 import {
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
+  type AgentHistoryItem,
   type LiveAgentTurns,
 } from '@/features/experience/list/model/agentMessages';
+import type { ReadyAgentAttachment } from '@/features/experience/list/model/agentAttachments';
 import {
   AGENT_BUSY_MESSAGE,
   useAgentStatusStore,
@@ -52,7 +53,11 @@ type AgentScope = {
 };
 
 type TurnInput =
-  | { text: string; onAccepted: () => void }
+  | {
+      text: string;
+      attachments: readonly ReadyAgentAttachment[];
+      onAccepted: () => void;
+    }
   | { requestId: string };
 
 const REQUEST_FAILED = '작업 중 오류가 발생했어요.';
@@ -71,9 +76,10 @@ export function useExperienceAgent(
   const revertibleRequestId = useExperienceListStore(
     (state) => state.revertibleRequestId,
   );
-  const cachedHistory = queryClient.getQueryData<MessageItem[]>(historyKey);
+  const cachedHistory =
+    queryClient.getQueryData<AgentHistoryItem[]>(historyKey);
   const [ready, setReady] = useState(false);
-  const [items, setItems] = useState<MessageItem[]>(cachedHistory ?? []);
+  const [items, setItems] = useState<AgentHistoryItem[]>(cachedHistory ?? []);
   const [historyLoaded, setHistoryLoaded] = useState(
     cachedHistory !== undefined,
   );
@@ -93,7 +99,7 @@ export function useExperienceAgent(
   const scopeRef = useRef<AgentScope | null>(null);
 
   const applyHistory = useCallback(
-    (history: MessageItem[]) => {
+    (history: AgentHistoryItem[]) => {
       queryClient.setQueryData(historyKey, history);
       setItems(history);
       setHistoryLoaded(true);
@@ -174,7 +180,7 @@ export function useExperienceAgent(
   );
 
   useEffect(() => {
-    const history = queryClient.getQueryData<MessageItem[]>(historyKey);
+    const history = queryClient.getQueryData<AgentHistoryItem[]>(historyKey);
     setReady(false);
     setHistoryLoaded(history !== undefined);
     setError(null);
@@ -311,11 +317,20 @@ export function useExperienceAgent(
       setError(null);
 
       try {
+        const ticketInput = {
+          block_id: blockId,
+          ...('requestId' in input
+            ? { request_id: input.requestId }
+            : input.attachments.length
+              ? {
+                  attachment_ids: input.attachments.map(
+                    (file) => file.attachmentId,
+                  ),
+                }
+              : {}),
+        };
         const response = await experienceMapAiControllerIssueTicket(
-          {
-            block_id: blockId,
-            ...('requestId' in input ? { request_id: input.requestId } : {}),
-          },
+          ticketInput,
           undefined,
           signal,
         );
@@ -338,7 +353,11 @@ export function useExperienceAgent(
           if ('text' in input) {
             setLiveTurns((current) => ({
               ...current,
-              [request_id]: { text: input.text, answers: [] },
+              [request_id]: {
+                text: input.text,
+                answers: [],
+                attachments: input.attachments,
+              },
             }));
             input.onAccepted();
           }
@@ -346,6 +365,7 @@ export function useExperienceAgent(
         const onEvent = (event: StreamEvent) => {
           if (signal.aborted) return;
           const previousCommit = turn.commit;
+          const previousFailures = turn.failedAttachmentIds;
           consumeAgentTurnEvent(
             turn,
             request_id,
@@ -361,6 +381,17 @@ export function useExperienceAgent(
               }));
             },
           );
+          const failedAttachmentIds = turn.failedAttachmentIds;
+          if (failedAttachmentIds && failedAttachmentIds !== previousFailures) {
+            setLiveTurns((current) => ({
+              ...current,
+              [request_id]: {
+                ...current[request_id],
+                answers: current[request_id]?.answers ?? [],
+                failedAttachmentIds,
+              },
+            }));
+          }
           if (turn.commit && turn.commit !== previousCommit)
             void refreshCommittedMap(scope, turn.commit, signal);
         };
@@ -438,10 +469,13 @@ export function useExperienceAgent(
   );
 
   const send = useCallback(
-    async (text: string, file: File | null, onAccepted: () => void) => {
-      if (file) throw new Error('첨부파일을 제거한 뒤 텍스트만 전송해 주세요.');
-      if (!text.trim() || workingRequestId) return;
-      await runTurn({ text, onAccepted });
+    async (
+      text: string,
+      attachments: readonly ReadyAgentAttachment[],
+      onAccepted: () => void,
+    ) => {
+      if ((!text.trim() && !attachments.length) || workingRequestId) return;
+      await runTurn({ text, attachments, onAccepted });
     },
     [runTurn, workingRequestId],
   );

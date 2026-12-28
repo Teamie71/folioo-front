@@ -3,11 +3,8 @@ import {
   getRequestStateApiV1ExperienceMapSessionsSessionIdRequestsRequestIdGet as getRequest,
   getSessionStateApiV1ExperienceMapSessionsSessionIdStateGet as getSessionState,
 } from '@/api/ai/endpoints/experience-map/experience-map';
-import type {
-  CommitResult,
-  MessageItem,
-  RequestStateResponse,
-} from '@/api/ai/models';
+import type { CommitResult, RequestStateResponse } from '@/api/ai/models';
+import type { AgentHistoryItem } from '../model/agentMessages';
 import { issueAgentReadTicket } from './experienceAgentStatus';
 import {
   agentResponseError,
@@ -69,7 +66,7 @@ export function createAgentReader(blockId: string) {
         signal,
       ),
     async history(signal: AbortSignal) {
-      const messages: MessageItem[] = [];
+      const messages: AgentHistoryItem[] = [];
       let cursor: string | null | undefined;
       do {
         const page = await read(
@@ -126,6 +123,7 @@ export type StreamedAgentTurn = {
   status?: RequestStateResponse['status'];
   commit?: ConfirmedCommit;
   error?: ExperienceAgentError;
+  failedAttachmentIds?: string[];
 };
 
 export function consumeAgentTurnEvent(
@@ -172,8 +170,14 @@ export function consumeAgentTurnEvent(
         (event.status === 'running' ||
           event.status === 'completed' ||
           event.status === 'failed')
-      )
+      ) {
         turn.status = event.status;
+        if (Array.isArray(event.failed_attachment_ids)) {
+          turn.failedAttachmentIds = event.failed_attachment_ids.filter(
+            (id): id is string => typeof id === 'string',
+          );
+        }
+      }
       break;
     case 'error':
       turn.error = agentResponseError(event.error, 'sse') ?? turn.error;

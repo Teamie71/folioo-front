@@ -42,6 +42,41 @@ afterEach(() => {
 });
 
 describe('text-turn SSE contract', () => {
+  it('sends no user text or file part for an attachment-only turn', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(''));
+    vi.stubGlobal('fetch', fetch);
+    await streamExperienceAgentChat({
+      ...chatOptions,
+      text: ' ',
+      onEvent: vi.fn(),
+    });
+    const form = fetch.mock.calls[0][1]?.body as FormData;
+    expect([...form.keys()]).toEqual(['request']);
+    expect(JSON.parse(String(form.get('request')))).not.toHaveProperty(
+      'user_message',
+    );
+  });
+
+  it('uses the terminal result even when every attachment failed to analyze', () => {
+    const turn: StreamedAgentTurn = {};
+    consumeAgentTurnEvent(
+      turn,
+      requestId,
+      event('processing_complete', {
+        request_id: requestId,
+        status: 'completed',
+        failed_attachment_ids: ['a', 'b'],
+      }),
+      vi.fn(),
+      vi.fn(),
+    );
+    expect(turn).toEqual({
+      status: 'completed',
+      failedAttachmentIds: ['a', 'b'],
+    });
+  });
   it('sends only request and consumes progress and full answers across chunk boundaries', async () => {
     const frames: StreamEvent[] = [
       event('ping'),
@@ -175,6 +210,76 @@ describe('text-turn SSE contract', () => {
 });
 
 describe('read-only turn recovery', () => {
+  it('preserves file order and failure metadata across a partially saved history', () => {
+    const turns = {
+      [requestId]: {
+        answers: [],
+        attachments: [
+          { attachmentId: 'a', name: 'first.md' },
+          { attachmentId: 'b', name: 'second.pdf' },
+        ],
+        failedAttachmentIds: ['b'],
+      },
+    };
+    const history = [
+      {
+        request_id: requestId,
+        created_at: '2026-12-28',
+        attachments: [
+          {
+            attachment_id: 'a',
+            filename: 'first.md',
+            content_type: 'text/markdown',
+          },
+        ],
+      },
+    ];
+    expect(keepUnconfirmedAgentTurns(history, turns)).toEqual(turns);
+    expect(mergeAgentMessages(history, turns)).toMatchObject([
+      {
+        role: 'user',
+        content: '',
+        attachments: [
+          { attachmentId: 'a', name: 'first.md', failed: false },
+          { attachmentId: 'b', name: 'second.pdf', failed: true },
+        ],
+      },
+    ]);
+    const confirmed = [
+      {
+        ...history[0],
+        attachments: [
+          ...history[0].attachments,
+          {
+            attachment_id: 'b',
+            filename: 'second.pdf',
+            content_type: 'application/pdf',
+            failed: true,
+          },
+        ],
+      },
+    ];
+    expect(keepUnconfirmedAgentTurns(confirmed, turns)).toEqual({});
+    expect(mergeAgentMessages(confirmed, {})[0].attachments).toMatchObject([
+      { attachmentId: 'a', failed: false },
+      { attachmentId: 'b', failed: true },
+    ]);
+    const legacy = [
+      {
+        request_id: 'legacy',
+        created_at: '2026-12-27',
+        attachments: [{ filename: 'legacy.txt', content_type: 'text/plain' }],
+      },
+    ];
+    expect(mergeAgentMessages(legacy, {})[0].attachments).toEqual([
+      {
+        name: 'legacy.txt',
+        size: undefined,
+        attachmentId: undefined,
+        failed: false,
+      },
+    ]);
+  });
   it('refreshes a 401 read ticket and retries the same request ID', async () => {
     const readTicket = vi.mocked(issueAgentReadTicket);
     readTicket

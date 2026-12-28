@@ -14,6 +14,13 @@ import { FileText, Square, X } from 'lucide-react';
 import { SendArrowIcon } from '@/components/icons/SendArrowIcon';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ExperienceAgentSkeleton } from './ExperienceAgentSkeleton';
+import type { AgentAttachmentControls } from '../hooks/useAgentAttachments';
+import {
+  AGENT_FILE_ACCEPT,
+  formatAgentAttachmentSize,
+  readyAgentAttachments,
+  type ReadyAgentAttachment,
+} from '../model/agentAttachments';
 
 const SCENARIOS = [
   {
@@ -38,11 +45,10 @@ type Props = {
   conversation?: AgentConversation;
   input: string;
   onInputChange: (value: string) => void;
-  attachment: File | null;
-  onAttachmentChange: (file: File | null) => void;
+  attachments: AgentAttachmentControls;
   onSend?: (
     text: string,
-    file: File | null,
+    files: readonly ReadyAgentAttachment[],
     onAccepted: () => void,
   ) => Promise<void>;
   onStop?: () => Promise<void>;
@@ -57,8 +63,7 @@ export function ExperienceAgentMain({
   conversation,
   input,
   onInputChange,
-  attachment,
-  onAttachmentChange,
+  attachments,
   onSend,
   onStop,
   ready = true,
@@ -116,7 +121,7 @@ export function ExperienceAgentMain({
     return () => observer.disconnect();
   }, [historyLoading]);
   const [multiline, setMultiline] = useState(false);
-  const expanded = Boolean(attachment) || multiline;
+  const expanded = attachments.files.length > 0 || multiline;
   useLayoutEffect(() => {
     const update = () => {
       if (measure.current)
@@ -132,27 +137,32 @@ export function ExperienceAgentMain({
   );
   const showNotice = (message: string) =>
     setNotice((prev) => ({ message, id: (prev?.id ?? 0) + 1 }));
+  const readyFiles = readyAgentAttachments(attachments.files);
+  const isUploading = attachments.files.some(
+    (file) => file.status === 'uploading',
+  );
   const canSend = Boolean(
     accessToken &&
     ready &&
     onSend &&
     !isWorking &&
     !submitting &&
-    (input.trim() || attachment),
+    !isUploading &&
+    (input.trim() || readyFiles.length),
   );
   const send = async () => {
     if (!canSend || !onSend || sendInFlight.current) return;
     sendInFlight.current = true;
     setSubmitting(true);
     try {
-      await onSend(input, attachment, () => {
+      await onSend(input, readyFiles, () => {
         if (!docked) {
           composerBeforeDock.current =
             composer.current?.getBoundingClientRect() ?? null;
           setSentOnce(true);
         }
         onInputChange('');
-        onAttachmentChange(null);
+        attachments.forgetSent(readyFiles.map((file) => file.attachmentId));
       });
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
@@ -186,6 +196,15 @@ export function ExperienceAgentMain({
         <ExperienceAgentConversation
           {...conversation}
           onRetryBlocked={showNotice}
+          onReattach={
+            accessToken && !submitting
+              ? (file) => {
+                  const message = attachments.reattach(file);
+                  if (message) showNotice(message);
+                  else textarea.current?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
         />
       ) : (
         <div
@@ -222,9 +241,11 @@ export function ExperienceAgentMain({
             data-agent-input-scroll
             className={`${styles.inputScroll} relative z-10 min-h-0 ${expanded ? 'mx-0 mr-[12px] ml-[16px] max-h-[188px] overflow-y-auto pr-[8px]' : 'min-w-0 flex-1 overflow-hidden pr-[8px] pl-[16px]'}`}
           >
-            {attachment && (
+            {attachments.files.map((attachment) => (
               <div
+                key={attachment.key}
                 data-agent-attachment
+                aria-busy={attachment.status === 'uploading'}
                 className='border-gray3 relative mb-[8px] flex w-[260px] max-w-full items-center gap-[8px] rounded-[12px] border bg-white p-[10px] pr-[28px]'
               >
                 <span
@@ -244,20 +265,44 @@ export function ExperienceAgentMain({
                   >
                     {attachment.name}
                   </p>
-                  <p className='text-gray6 text-[12px] leading-[18px]'>
-                    {(attachment.size / (1024 * 1024)).toFixed(1)} MB
-                  </p>
+                  {attachment.size !== undefined && (
+                    <p className='text-gray6 text-[12px] leading-[18px]'>
+                      {formatAgentAttachmentSize(attachment.size)}
+                    </p>
+                  )}
+                  {attachment.status === 'uploading' && (
+                    <p role='status' className='text-gray6 text-[12px]'>
+                      업로드 중
+                    </p>
+                  )}
+                  {attachment.status === 'error' && (
+                    <>
+                      <p className='text-error text-[12px]' role='alert'>
+                        {attachment.message}
+                      </p>
+                      <button
+                        type='button'
+                        className='text-main text-[12px] underline'
+                        disabled={submitting}
+                        onClick={() => attachments.retry(attachment.key)}
+                        aria-label={`${attachment.name} 업로드 다시 시도`}
+                      >
+                        업로드 다시 시도
+                      </button>
+                    </>
+                  )}
                 </div>
                 <button
                   type='button'
-                  onClick={() => onAttachmentChange(null)}
-                  aria-label='첨부 파일 삭제'
+                  onClick={() => attachments.remove(attachment.key)}
+                  disabled={submitting}
+                  aria-label={`${attachment.name} 제거`}
                   className='bg-gray6 absolute top-[8px] right-[8px] flex size-[18px] cursor-pointer items-center justify-center rounded-[4px] text-white'
                 >
                   <X aria-hidden className='size-[16px]' />
                 </button>
               </div>
-            )}
+            ))}
             <textarea
               ref={textarea}
               rows={1}
@@ -285,23 +330,16 @@ export function ExperienceAgentMain({
             ref={fileInput}
             type='file'
             className='hidden'
-            accept='.pdf,.png,.jpg,.jpeg,.docx,.pptx,.txt'
+            multiple
+            aria-label='첨부 파일 선택'
+            accept={AGENT_FILE_ACCEPT}
             onChange={(event) => {
-              const file = event.target.files?.[0];
+              const files = Array.from(event.target.files ?? []);
               event.target.value = '';
-              if (!file) return;
-              if (!/\.(pdf|png|jpe?g|docx|pptx|txt)$/i.test(file.name)) {
-                showNotice(
-                  'PDF, PNG, JPG/JPEG, DOCX, TXT 형식만 업로드 가능해요.',
-                );
-                return;
-              }
-              if (file.size > 5 * 1024 * 1024) {
-                showNotice('업로드 가능한 최대 용량(5MB)을 초과했어요.');
-                return;
-              }
-              setNotice(null);
-              onAttachmentChange(file);
+              if (!files.length || submitting) return;
+              const message = attachments.addFiles(files);
+              if (message) showNotice(message);
+              else setNotice(null);
             }}
           />
         </div>
@@ -314,6 +352,7 @@ export function ExperienceAgentMain({
             type='button'
             onClick={() => fileInput.current?.click()}
             aria-label='파일 첨부'
+            disabled={submitting}
             className='relative z-10 mr-[8px] flex size-[28px] shrink-0 cursor-pointer items-center justify-center'
           >
             <AttachIcon className='h-[23px] w-[20px]' />
