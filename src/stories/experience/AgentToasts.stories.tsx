@@ -11,6 +11,7 @@ import {
   AgentActionButton,
   AgentComposer,
   AgentToast,
+  formatAgentActionErrorMessage,
 } from '@/features/experience/list/components/agent';
 
 const meta = {
@@ -76,6 +77,12 @@ export const AllStaticVariants: Story = {
         showIcon
         message={AGENT_FILE_ERRORS.too_large}
       />
+      <AgentToast
+        appearance='agent'
+        placement='inline'
+        showIcon
+        message={formatAgentActionErrorMessage('{작업}')}
+      />
     </div>
   ),
 };
@@ -83,6 +90,7 @@ export const AllStaticVariants: Story = {
 function InteractiveAnchorValidationDemo() {
   const composerRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
+  const [wide, setWide] = useState(false);
   const [notice, setNotice] = useState<{ id: number; message: string } | null>(
     null,
   );
@@ -91,7 +99,9 @@ function InteractiveAnchorValidationDemo() {
     setNotice((prev) => ({ id: (prev?.id ?? 0) + 1, message }));
 
   return (
-    <div className='flex w-[400px] flex-col gap-[16px] rounded-[12px] bg-[#f7f7f8] p-[20px]'>
+    <div
+      className={`flex flex-col gap-[16px] rounded-[12px] bg-[#f7f7f8] p-[20px] transition-[width] ${wide ? 'w-[560px]' : 'w-[400px]'}`}
+    >
       <div className='flex flex-wrap gap-[8px]'>
         <AgentActionButton onClick={() => show(AGENT_FILE_ERRORS.invalid_type)}>
           파일 형식 오류 (2초)
@@ -102,9 +112,17 @@ function InteractiveAnchorValidationDemo() {
         <AgentActionButton onClick={() => show(AGENT_FILE_ERRORS.too_large)}>
           100MB 초과 (2초)
         </AgentActionButton>
+        <AgentActionButton
+          onClick={() => show(formatAgentActionErrorMessage('{작업}'))}
+        >
+          작업 중 오류 (2줄 · 2초)
+        </AgentActionButton>
+        <AgentActionButton onClick={() => setWide((prev) => !prev)}>
+          채팅창 폭 전환 ({wide ? '520px' : '360px'})
+        </AgentActionButton>
       </div>
 
-      <div className='pt-[72px]'>
+      <div className='pt-[96px]'>
         <AgentComposer
           composerRef={composerRef}
           input={input}

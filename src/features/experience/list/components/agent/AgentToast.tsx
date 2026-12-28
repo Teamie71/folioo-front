@@ -13,6 +13,10 @@ import { cn } from '@/utils/utils';
 
 export const AGENT_TOAST_DURATION_MS = 2000;
 
+export function formatAgentActionErrorMessage(action: string): string {
+  return `${action} 중 문제가 발생했어요.\n잠시 후 다시 시도해 주세요.`;
+}
+
 export type AgentToastAppearance = 'floating' | 'agent';
 export type AgentToastPlacement = 'inline' | 'bottomRight' | 'anchor';
 
@@ -70,7 +74,7 @@ export function AgentToast({
       toastRef.current.style.bottom = `${viewportHeight - rect.top + 20}px`;
       const availableWidth = Math.max(0, viewportWidth - right - edge);
       if (appearance === 'agent') {
-        const agentWidth = Math.min(rect.width, 360, availableWidth);
+        const agentWidth = Math.min(rect.width, availableWidth);
         toastRef.current.style.width = `${agentWidth}px`;
         toastRef.current.style.maxWidth = `${agentWidth}px`;
       } else {
@@ -138,7 +142,7 @@ export function AgentToast({
         'bg-sub1 text-gray9 inline-flex items-center gap-[8px] rounded-[12px] shadow-[0_4px_8px_0_rgba(0,0,0,0.2)]',
         appearance === 'floating'
           ? 'border-gray4 justify-center border px-[31px] py-[15px]'
-          : 'w-full max-w-[360px] justify-start border-0 p-[12px]',
+          : 'w-full justify-start border-0 p-[12px]',
         placement === 'inline' &&
           (appearance === 'agent' ? 'max-w-[min(360px,100%)]' : 'max-w-full'),
         placement === 'bottomRight' &&

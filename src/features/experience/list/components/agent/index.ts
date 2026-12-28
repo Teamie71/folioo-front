@@ -40,6 +40,7 @@ export {
 export {
   AGENT_TOAST_DURATION_MS,
   AgentToast,
+  formatAgentActionErrorMessage,
   type AgentToastAction,
   type AgentToastAppearance,
   type AgentToastPlacement,
