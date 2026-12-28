@@ -1,12 +1,24 @@
 import type { MessageItem } from '@/api/ai/models';
 import type { AgentChatMessage } from '../components/ExperienceAgentConversation';
+import type { AgentSelectionResult } from './agentSelection';
 
-export type LiveAgentTurn = { text?: string; answers: readonly string[] };
+export type AgentHistoryItem = Omit<MessageItem, 'attachments'> & {
+  attachments?: (NonNullable<MessageItem['attachments']>[number] & {
+    attachment_id?: string | null;
+  })[];
+  selection?: AgentSelectionResult | null;
+};
+
+export type LiveAgentTurn = {
+  text?: string;
+  answers: readonly string[];
+  selectionResult?: AgentSelectionResult;
+};
 export type LiveAgentTurns = Record<string, LiveAgentTurn>;
 
 function messagesForTurn(
   requestId: string,
-  item?: MessageItem,
+  item?: AgentHistoryItem,
   live?: LiveAgentTurn,
 ) {
   const messages: AgentChatMessage[] = [];
@@ -19,6 +31,7 @@ function messagesForTurn(
       content: text ?? '',
       source: item?.channel === 'KAKAO' ? 'kakao' : undefined,
       attachment: attachment ? { name: attachment.filename } : undefined,
+      selectionResult: live?.selectionResult ?? item?.selection ?? undefined,
     });
   }
 
@@ -37,7 +50,7 @@ function messagesForTurn(
 }
 
 export function mergeAgentMessages(
-  items: readonly MessageItem[],
+  items: readonly AgentHistoryItem[],
   turns: LiveAgentTurns,
 ) {
   const history = new Map(items.map((item) => [item.request_id, item]));
@@ -52,7 +65,7 @@ export function mergeAgentMessages(
 }
 
 export function keepUnconfirmedAgentTurns(
-  items: readonly MessageItem[],
+  items: readonly AgentHistoryItem[],
   turns: LiveAgentTurns,
 ) {
   const history = new Map(items.map((item) => [item.request_id, item]));
@@ -62,6 +75,9 @@ export function keepUnconfirmedAgentTurns(
       return (
         !saved ||
         (Boolean(turn.text) && !saved.user_message) ||
+        (turn.selectionResult !== undefined &&
+          saved.selection?.selection_id !==
+            turn.selectionResult.selection_id) ||
         (saved.status !== 'failed' &&
           (saved.ai_responses?.length ?? 0) < turn.answers.length)
       );

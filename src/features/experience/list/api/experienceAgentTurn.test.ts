@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from './experienceAgentStream';
-import { streamExperienceAgentChat } from './experienceAgentStream';
+import {
+  streamExperienceAgentChat,
+  streamExperienceAgentRetry,
+  streamExperienceAgentSelection,
+} from './experienceAgentStream';
 import { issueAgentReadTicket } from './experienceAgentStatus';
 import { getRequestStateApiV1ExperienceMapSessionsSessionIdRequestsRequestIdGet as getRequest } from '@/api/ai/endpoints/experience-map/experience-map';
-import { agentHttpError } from './experienceAgentError';
+import {
+  agentHttpError,
+  agentResponseError,
+  canRetryAgentFailure,
+} from './experienceAgentError';
 import {
   consumeAgentTurnEvent,
   createAgentReader,
@@ -14,6 +22,7 @@ import {
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
 } from '../model/agentMessages';
+import { validCandidateIds } from '../model/agentSelection';
 
 vi.mock('./experienceAgentStatus', () => ({ issueAgentReadTicket: vi.fn() }));
 vi.mock('@/api/ai/endpoints/experience-map/experience-map', () => ({
@@ -34,6 +43,19 @@ const chatOptions = {
 function event(type: string, fields: Record<string, unknown> = {}) {
   return { event: 'message', data: { type, ...fields } };
 }
+
+const selection = {
+  request_id: requestId,
+  activity_id: '10',
+  activity_name: '활동',
+  selection_id: 'selection-1',
+  expires_at: '2099-12-28T00:00:00Z',
+  candidates: [
+    { candidate_id: 'a', summary: '후보 A' },
+    { candidate_id: 'b', summary: '후보 B' },
+  ],
+  notices: [],
+};
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -249,5 +271,131 @@ describe('read-only turn recovery', () => {
       ).map(({ content }) => content),
     ).toEqual(expected);
     expect(keepUnconfirmedAgentTurns(history, turns)).toEqual({});
+  });
+});
+
+describe('selection and retry', () => {
+  it('posts selected IDs to the existing request and sends no retry body', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () => new Response(''));
+    vi.stubGlobal('fetch', fetch);
+    const options = {
+      sessionId: 'session-1',
+      ticket: 'ticket',
+      onEvent: vi.fn(),
+    };
+    const candidateIds = validCandidateIds(selection, [
+      'b',
+      'a',
+      'b',
+      'invalid',
+    ]);
+    await streamExperienceAgentSelection({
+      ...options,
+      requestId,
+      selectionId: selection.selection_id,
+      candidateIds,
+    });
+    await streamExperienceAgentRetry(options);
+    expect(String(fetch.mock.calls[0][0])).toMatch(
+      /\/requests\/turn-1\/selection\/stream$/,
+    );
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      selection_id: selection.selection_id,
+      candidate_ids: ['b', 'a'],
+    });
+    expect(String(fetch.mock.calls[1][0])).toMatch(/\/retry\/stream$/);
+    expect(fetch.mock.calls[1][1]).toMatchObject({
+      method: 'POST',
+      headers: { Authorization: 'Bearer ticket' },
+    });
+    expect(fetch.mock.calls[1][1]?.body).toBeUndefined();
+  });
+
+  it('ignores selection from a different request and preserves overlap candidates', () => {
+    const turn: StreamedAgentTurn = {};
+    const feed = (frame: StreamEvent) =>
+      consumeAgentTurnEvent(turn, requestId, frame, vi.fn(), vi.fn());
+    feed(event('experience_selection_required', selection));
+    feed(
+      event('experience_selection_required', {
+        ...selection,
+        request_id: 'other-request',
+        selection_id: 'other-card',
+      }),
+    );
+    feed(
+      event('error', {
+        error: {
+          code: 'selection_overlap',
+          message: '함께 선택해 주세요',
+          details: { candidate_ids: ['b', 1] },
+        },
+      }),
+    );
+    expect(turn.selection).toEqual(selection);
+    expect(turn.error).toMatchObject({
+      info: { code: 'selection_overlap', candidateIds: ['b'] },
+    });
+  });
+
+  it('pauses recovery on a usable selection without polling another time', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn<ReturnType<typeof createAgentReader>['request']>();
+    read.mockResolvedValueOnce({
+      request_id: requestId,
+      status: 'running',
+      selection,
+    });
+    await expect(
+      recoverAgentRequest(
+        { request: read },
+        requestId,
+        new AbortController().signal,
+        vi.fn(),
+        (state) => state.selection?.selection_id === selection.selection_id,
+      ),
+    ).resolves.toMatchObject({ selection });
+    expect(read).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('never offers retry for cancellation or a context limit and uses request retryability for other failures', () => {
+    const failure = (code: string, retryable: boolean) =>
+      agentResponseError({ code, message: '오류', retryable }, 'request')!;
+    expect(canRetryAgentFailure(failure('cancelled', true))).toBe(false);
+    expect(canRetryAgentFailure(failure('context_budget_exceeded', true))).toBe(
+      false,
+    );
+    expect(canRetryAgentFailure(failure('execution_timeout', false))).toBe(
+      false,
+    );
+    expect(canRetryAgentFailure(failure('execution_timeout', true))).toBe(true);
+  });
+
+  it('keeps the server selection result alongside its turn after history refresh', () => {
+    const result = {
+      selection_id: 'selection-2',
+      candidates: selection.candidates,
+      selected_candidate_ids: ['a', 'b'],
+      auto_selected: true,
+    };
+    const turns = { [requestId]: { answers: [], selectionResult: result } };
+    const history = [
+      { request_id: requestId, user_message: '질문', created_at: '2026-12-28' },
+    ];
+    expect(mergeAgentMessages(history, turns)[0].selectionResult).toEqual(
+      result,
+    );
+    expect(keepUnconfirmedAgentTurns(history, turns)).toEqual(turns);
+    const confirmed = [{ ...history[0], selection: result }];
+    expect(
+      mergeAgentMessages(
+        confirmed,
+        keepUnconfirmedAgentTurns(confirmed, turns),
+      )[0].selectionResult,
+    ).toEqual(result);
+    expect(keepUnconfirmedAgentTurns(confirmed, turns)).toEqual({});
   });
 });

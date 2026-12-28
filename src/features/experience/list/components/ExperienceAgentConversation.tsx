@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import Image from 'next/image';
 import { PdfIcon } from '@/components/icons/PdfIcon';
 import { FileText } from 'lucide-react';
@@ -8,6 +8,12 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import styles from '@/styles/experience-agent.module.css';
 import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatusStore';
+import type { AgentSelectionResult } from '../model/agentSelection';
+import {
+  ExperienceAgentSelection,
+  ExperienceAgentSelectionSummary,
+  type AgentSelectionView,
+} from './ExperienceAgentSelection';
 
 export type AgentChatMessage = {
   id: string;
@@ -16,6 +22,7 @@ export type AgentChatMessage = {
   /** 서버가 카카오톡 전송 출처를 제공하면 표시한다. */
   source?: 'kakao';
   attachment?: { name: string; size?: number };
+  selectionResult?: AgentSelectionResult;
   /** 성공 응답에만 제공. 실제 복원이 성공한 뒤 resolve해야 한다. */
   onRevert?: () => Promise<void>;
   reverted?: boolean;
@@ -25,6 +32,9 @@ export type AgentConversation = {
   messages: readonly AgentChatMessage[];
   isWorking?: boolean;
   workingText?: string;
+  stopping?: boolean;
+  notice?: string;
+  activeSelection?: AgentSelectionView;
   failure?: {
     nodeId: string;
     code?: string;
@@ -115,19 +125,23 @@ function AgentFailure({
   onRetryBlocked?: (message: string) => void;
 }) {
   const [pending, setPending] = useState(false);
-  const [retryFailed, setRetryFailed] = useState(false);
+  const [retryError, setRetryError] = useState<string>();
   const inFlight = useRef(false);
   const retry = async () => {
     if (!failure.onRetry || inFlight.current) return;
     inFlight.current = true;
     setPending(true);
-    setRetryFailed(false);
+    setRetryError(undefined);
     try {
       await failure.onRetry(failure.nodeId);
     } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') return;
       if (cause instanceof Error && cause.message === AGENT_BUSY_MESSAGE)
         onRetryBlocked?.(AGENT_BUSY_MESSAGE);
-      else setRetryFailed(true);
+      else
+        setRetryError(
+          cause instanceof Error ? cause.message : '다시 시도하지 못했어요.',
+        );
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -149,9 +163,9 @@ function AgentFailure({
           다시 시도하기
         </button>
       )}
-      {retryFailed && (
+      {retryError && (
         <p role='alert' className={styles.revertError}>
-          다시 시도하지 못했어요. 잠시 후 다시 시도해 주세요.
+          {retryError}
         </p>
       )}
     </div>
@@ -185,6 +199,9 @@ export function ExperienceAgentConversation({
   messages,
   isWorking = false,
   workingText = '입력 내용을 확인하고 있어요.',
+  stopping,
+  notice,
+  activeSelection,
   failure,
   onRetryBlocked,
 }: AgentConversation & { onRetryBlocked?: (message: string) => void }) {
@@ -198,35 +215,43 @@ export function ExperienceAgentConversation({
       >
         {messages.map((message, index) =>
           message.role === 'user' ? (
-            <div key={message.id} className={styles.userMessageRow}>
-              {message.attachment && (
-                <div className={styles.sentAttachment}>
-                  <span aria-hidden>
-                    {/\.pdf$/i.test(message.attachment.name) ? (
-                      <PdfIcon />
-                    ) : (
-                      <FileText size={32} />
-                    )}
-                  </span>
-                  <div className={styles.sentAttachmentText}>
-                    <p title={message.attachment.name}>
-                      {message.attachment.name}
-                    </p>
-                    {message.attachment.size != null && (
-                      <span>
-                        {(message.attachment.size / 1024 / 1024).toFixed(1)} MB
-                      </span>
-                    )}
+            <Fragment key={message.id}>
+              <div className={styles.userMessageRow}>
+                {message.attachment && (
+                  <div className={styles.sentAttachment}>
+                    <span aria-hidden>
+                      {/\.pdf$/i.test(message.attachment.name) ? (
+                        <PdfIcon />
+                      ) : (
+                        <FileText size={32} />
+                      )}
+                    </span>
+                    <div className={styles.sentAttachmentText}>
+                      <p title={message.attachment.name}>
+                        {message.attachment.name}
+                      </p>
+                      {message.attachment.size != null && (
+                        <span>
+                          {(message.attachment.size / 1024 / 1024).toFixed(1)}{' '}
+                          MB
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
+                {message.content && (
+                  <p className={styles.userBubble}>{message.content}</p>
+                )}
+                {message.source === 'kakao' && (
+                  <span className={styles.kakaoSource}>카카오톡에서 전송</span>
+                )}
+              </div>
+              {message.selectionResult && (
+                <ExperienceAgentSelectionSummary
+                  result={message.selectionResult}
+                />
               )}
-              {message.content && (
-                <p className={styles.userBubble}>{message.content}</p>
-              )}
-              {message.source === 'kakao' && (
-                <span className={styles.kakaoSource}>카카오톡에서 전송</span>
-              )}
-            </div>
+            </Fragment>
           ) : (
             <AssistantResponse
               key={message.id}
@@ -237,6 +262,13 @@ export function ExperienceAgentConversation({
             />
           ),
         )}
+        {activeSelection && (
+          <ExperienceAgentSelection
+            key={`${activeSelection.selection.request_id}:${activeSelection.selection.selection_id}`}
+            {...activeSelection}
+            disabled={stopping}
+          />
+        )}
       </div>
       {!isWorking && failure && (
         <AgentFailure
@@ -245,7 +277,12 @@ export function ExperienceAgentConversation({
           onRetryBlocked={onRetryBlocked}
         />
       )}
-      {isWorking && (
+      {notice && (
+        <p role='status' className={styles.assistantMessage}>
+          {notice}
+        </p>
+      )}
+      {isWorking && !activeSelection && (
         <div role='status' aria-live='polite' className={styles.workingStatus}>
           <span aria-hidden className={styles.workingDotSlot}>
             <span className={styles.workingDot} />

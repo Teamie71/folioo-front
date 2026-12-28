@@ -11,6 +11,7 @@ export class ExperienceAgentError extends Error {
       code?: string;
       retryable?: boolean;
       failedNode?: string;
+      candidateIds?: string[];
     } = {},
   ) {
     super(message);
@@ -52,12 +53,24 @@ export function agentResponseError(body: unknown, source: 'sse' | 'request') {
   const error = asRecord(body);
   if (typeof error?.code !== 'string' || typeof error.message !== 'string')
     return undefined;
+  const candidateIds = asRecord(error.details)?.candidate_ids;
   return new ExperienceAgentError(error.message, source, {
     code: error.code,
     retryable: error.retryable === true,
     failedNode:
       typeof error.failed_node === 'string' ? error.failed_node : undefined,
+    candidateIds: Array.isArray(candidateIds)
+      ? candidateIds.filter((id): id is string => typeof id === 'string')
+      : undefined,
   });
+}
+
+export function canRetryAgentFailure(error: ExperienceAgentError) {
+  return (
+    error.info.retryable === true &&
+    error.info.code !== 'context_budget_exceeded' &&
+    error.info.code !== 'cancelled'
+  );
 }
 
 export function normalizeAgentError(cause: unknown) {

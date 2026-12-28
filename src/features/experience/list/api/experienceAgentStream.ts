@@ -1,4 +1,3 @@
-import type { RetryStreamRequest } from '@/api/ai/models';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import { agentHttpError } from './experienceAgentError';
 
@@ -104,18 +103,43 @@ export async function streamExperienceAgentChat(
   await readStream(response, options);
 }
 
-export async function streamExperienceAgentRetry(
-  options: StreamOptions & { body: RetryStreamRequest },
-) {
+export async function streamExperienceAgentRetry(options: StreamOptions) {
   const response = await fetch(streamUrl(options.sessionId, 'retry/stream'), {
     method: 'POST',
     headers: {
       Accept: 'text/event-stream',
       Authorization: `Bearer ${options.ticket}`,
-      'Content-Type': 'application/json',
     },
-    body: JSON.stringify(options.body),
     signal: options.signal,
   });
+  await readStream(response, options);
+}
+
+export async function streamExperienceAgentSelection(
+  options: StreamOptions & {
+    requestId: string;
+    selectionId: string;
+    candidateIds: string[];
+  },
+) {
+  const response = await fetch(
+    streamUrl(
+      options.sessionId,
+      `requests/${encodeURIComponent(options.requestId)}/selection/stream`,
+    ),
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'text/event-stream',
+        Authorization: `Bearer ${options.ticket}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        selection_id: options.selectionId,
+        candidate_ids: options.candidateIds,
+      }),
+      signal: options.signal,
+    },
+  );
   await readStream(response, options);
 }

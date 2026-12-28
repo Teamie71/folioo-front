@@ -5,9 +5,15 @@ import {
 } from '@/api/ai/endpoints/experience-map/experience-map';
 import type {
   CommitResult,
-  MessageItem,
   RequestStateResponse,
+  SessionStateResponse,
 } from '@/api/ai/models';
+import type { AgentHistoryItem } from '../model/agentMessages';
+import {
+  readAgentSelection,
+  type AgentSelection,
+  type AgentSelectionResult,
+} from '../model/agentSelection';
 import { issueAgentReadTicket } from './experienceAgentStatus';
 import {
   agentResponseError,
@@ -19,6 +25,15 @@ import type { StreamEvent } from './experienceAgentStream';
 
 export type AgentSession = Awaited<ReturnType<typeof issueAgentReadTicket>>;
 export type ConfirmedCommit = Pick<CommitResult, 'request_id' | 'map_version'>;
+
+export type AgentRequestState = RequestStateResponse & {
+  selection?: AgentSelection | null;
+  selection_result?: AgentSelectionResult | null;
+};
+
+type AgentSessionState = SessionStateResponse & {
+  selection?: AgentSelection | null;
+};
 
 export function agentAuth(ticket: string) {
   return { headers: { Authorization: `Bearer ${ticket}` } };
@@ -55,21 +70,21 @@ export function createAgentReader(blockId: string) {
   }
 
   return {
-    getTicket,
+    withTicket: read,
     state: (signal: AbortSignal) =>
-      read(
+      read<AgentSessionState>(
         ({ sessionId, ticket }) =>
           getSessionState(sessionId, agentAuth(ticket), signal),
         signal,
       ),
     request: (requestId: string, signal: AbortSignal) =>
-      read(
+      read<AgentRequestState>(
         ({ sessionId, ticket }) =>
           getRequest(sessionId, requestId, agentAuth(ticket), signal),
         signal,
       ),
     async history(signal: AbortSignal) {
-      const messages: MessageItem[] = [];
+      const messages: AgentHistoryItem[] = [];
       let cursor: string | null | undefined;
       do {
         const page = await read(
@@ -109,12 +124,13 @@ export async function recoverAgentRequest(
   reader: Pick<ReturnType<typeof createAgentReader>, 'request'>,
   requestId: string,
   signal: AbortSignal,
-  onFound: () => void,
+  onFound: (result: AgentRequestState) => void,
+  shouldPause?: (result: AgentRequestState) => boolean,
 ) {
   let result = await reader.request(requestId, signal);
   signal.throwIfAborted();
-  onFound();
-  while (result.status === 'running') {
+  onFound(result);
+  while (result.status === 'running' && !shouldPause?.(result)) {
     await waitForPoll(signal);
     result = await reader.request(requestId, signal);
   }
@@ -126,6 +142,7 @@ export type StreamedAgentTurn = {
   status?: RequestStateResponse['status'];
   commit?: ConfirmedCommit;
   error?: ExperienceAgentError;
+  selection?: AgentSelection;
 };
 
 export function consumeAgentTurnEvent(
@@ -137,6 +154,9 @@ export function consumeAgentTurnEvent(
 ) {
   const event = asRecord(data);
   switch (event?.type) {
+    case 'experience_selection_required':
+      turn.selection = readAgentSelection(event, requestId) ?? turn.selection;
+      break;
     case 'node_status':
       if (
         event.status === 'running' &&

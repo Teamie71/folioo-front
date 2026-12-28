@@ -74,6 +74,7 @@ export function ExperienceAgentMain({
     conversation &&
     (conversation.messages.length ||
       conversation.isWorking ||
+      conversation.notice ||
       conversation.failure),
   );
   const [sentOnce, setSentOnce] = useState(false);
@@ -321,6 +322,8 @@ export function ExperienceAgentMain({
           {isWorking ? (
             <button
               type='button'
+              disabled={conversation?.stopping}
+              aria-busy={conversation?.stopping}
               onClick={() => {
                 void onStop?.().catch((cause) =>
                   showNotice(
@@ -331,7 +334,7 @@ export function ExperienceAgentMain({
                 );
               }}
               aria-label='에이전트 작업 중지'
-              className='bg-main relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full text-white'
+              className='bg-main relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full text-white disabled:cursor-not-allowed disabled:opacity-60'
             >
               <Square className='size-[13px] fill-current' />
             </button>

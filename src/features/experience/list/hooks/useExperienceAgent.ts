@@ -7,16 +7,17 @@ import {
   experienceMapAiControllerRevert,
 } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import { cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost } from '@/api/ai/endpoints/experience-map/experience-map';
-import type { MessageItem } from '@/api/ai/models';
 import { loadExperienceMap } from '@/features/experience/list/api/experienceMapSync';
 import {
   streamExperienceAgentChat,
   streamExperienceAgentRetry,
+  streamExperienceAgentSelection,
   type StreamEvent,
 } from '@/features/experience/list/api/experienceAgentStream';
 import {
   agentHttpError,
   agentResponseError,
+  canRetryAgentFailure,
   ExperienceAgentError,
   normalizeAgentError,
 } from '@/features/experience/list/api/experienceAgentError';
@@ -25,7 +26,7 @@ import {
   consumeAgentTurnEvent,
   createAgentReader,
   recoverAgentRequest,
-  type AgentSession,
+  type AgentRequestState,
   type ConfirmedCommit,
   type StreamedAgentTurn,
 } from '@/features/experience/list/api/experienceAgentTurn';
@@ -33,8 +34,15 @@ import type { AgentConversation } from '@/features/experience/list/components/Ex
 import {
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
+  type AgentHistoryItem,
   type LiveAgentTurns,
 } from '@/features/experience/list/model/agentMessages';
+import {
+  isAgentSelectionOpen,
+  readAgentSelection,
+  validCandidateIds,
+  type AgentSelection,
+} from '@/features/experience/list/model/agentSelection';
 import {
   AGENT_BUSY_MESSAGE,
   useAgentStatusStore,
@@ -46,16 +54,38 @@ import { useExperienceListStore } from '@/store/useExperienceListStore';
 type AgentScope = {
   reader: ReturnType<typeof createAgentReader>;
   controller: AbortController | null;
+  observer?: AbortController;
+  cancelController?: AbortController;
   requestId: string | null;
-  turnSession?: AgentSession;
+  selection: AgentSelection | null;
+  retiredSelections: Set<string>;
+  stopRequested: boolean;
   refreshedCommits: Set<string>;
 };
 
 type TurnInput =
   | { text: string; onAccepted: () => void }
-  | { requestId: string };
+  | { requestId: string; attachmentIds: string[] }
+  | { selection: AgentSelection; candidateIds: string[] };
+
+type SelectionIssue = { message: string; candidateIds?: string[] };
 
 const REQUEST_FAILED = '작업 중 오류가 발생했어요.';
+
+function canDisplaySelection(
+  scope: AgentScope,
+  blockId: string | undefined,
+  selection: AgentSelection | undefined,
+): selection is AgentSelection {
+  return Boolean(
+    selection &&
+    selection.request_id === scope.requestId &&
+    selection.activity_id === blockId &&
+    !scope.stopRequested &&
+    !scope.retiredSelections.has(selection.selection_id) &&
+    isAgentSelectionOpen(selection),
+  );
+}
 
 export function useExperienceAgent(
   blockId: string | undefined,
@@ -71,14 +101,21 @@ export function useExperienceAgent(
   const revertibleRequestId = useExperienceListStore(
     (state) => state.revertibleRequestId,
   );
-  const cachedHistory = queryClient.getQueryData<MessageItem[]>(historyKey);
+  const cachedHistory =
+    queryClient.getQueryData<AgentHistoryItem[]>(historyKey);
   const [ready, setReady] = useState(false);
-  const [items, setItems] = useState<MessageItem[]>(cachedHistory ?? []);
+  const [items, setItems] = useState<AgentHistoryItem[]>(cachedHistory ?? []);
   const [historyLoaded, setHistoryLoaded] = useState(
     cachedHistory !== undefined,
   );
   const [workingRequestId, setWorkingRequestId] = useState<string | null>(null);
   const [workingText, setWorkingText] = useState<string>();
+  const [activeSelection, setActiveSelection] = useState<AgentSelection | null>(
+    null,
+  );
+  const [selectionIssue, setSelectionIssue] = useState<SelectionIssue>();
+  const [stopping, setStopping] = useState(false);
+  const [notice, setNotice] = useState<string>();
   const [failure, setFailure] = useState<{
     requestId: string;
     error: ExperienceAgentError;
@@ -93,7 +130,7 @@ export function useExperienceAgent(
   const scopeRef = useRef<AgentScope | null>(null);
 
   const applyHistory = useCallback(
-    (history: MessageItem[]) => {
+    (history: AgentHistoryItem[]) => {
       queryClient.setQueryData(historyKey, history);
       setItems(history);
       setHistoryLoaded(true);
@@ -102,12 +139,30 @@ export function useExperienceAgent(
     [historyKey, queryClient],
   );
 
-  const resetTurn = useCallback((scope: AgentScope) => {
-    scope.requestId = null;
-    scope.turnSession = undefined;
-    setWorkingRequestId(null);
-    setWorkingText(undefined);
-  }, []);
+  const setTurnSelection = useCallback(
+    (scope: AgentScope, selection: AgentSelection | null) => {
+      if (scope.selection?.selection_id === selection?.selection_id) return;
+      if (scope.selection)
+        scope.retiredSelections.add(scope.selection.selection_id);
+      scope.selection = selection;
+      setActiveSelection(selection);
+      setSelectionIssue(undefined);
+    },
+    [],
+  );
+
+  const resetTurn = useCallback(
+    (scope: AgentScope) => {
+      scope.requestId = null;
+      scope.stopRequested = false;
+      setTurnSelection(scope, null);
+      scope.retiredSelections.clear();
+      setWorkingRequestId(null);
+      setWorkingText(undefined);
+      setStopping(false);
+    },
+    [setTurnSelection],
+  );
 
   const refreshCommittedMap = useCallback(
     async (scope: AgentScope, commit: ConfirmedCommit, signal: AbortSignal) => {
@@ -139,9 +194,17 @@ export function useExperienceAgent(
       const failureError = failed
         ? (result.error ?? new ExperienceAgentError(REQUEST_FAILED, 'request'))
         : undefined;
+      const cancelled = failureError?.info.code === 'cancelled';
       resetTurn(scope);
       setError(null);
-      setFailure(failureError ? { requestId, error: failureError } : undefined);
+      setNotice(
+        cancelled ? failureError.message || '작업을 중지했어요.' : undefined,
+      );
+      setFailure(
+        failureError && !cancelled
+          ? { requestId, error: failureError }
+          : undefined,
+      );
       if (failed) {
         setLiveTurns((current) =>
           current[requestId]
@@ -152,10 +215,15 @@ export function useExperienceAgent(
             : current,
         );
       }
-      if (blockId)
-        useAgentStatusStore
-          .getState()
-          .finish(blockId, requestId, failed ? 'error' : 'success');
+      if (blockId) {
+        const store = useAgentStatusStore.getState();
+        if (cancelled) {
+          if (store.byExperienceId[blockId]?.requestId === requestId)
+            store.clear(blockId);
+        } else {
+          store.finish(blockId, requestId, failed ? 'error' : 'success');
+        }
+      }
 
       await Promise.all([
         scope.reader
@@ -173,14 +241,109 @@ export function useExperienceAgent(
     [applyHistory, blockId, refreshCommittedMap, resetTurn],
   );
 
+  const reconcileRequest = useCallback(
+    async (
+      scope: AgentScope,
+      requestId: string,
+      signal: AbortSignal,
+      onFound: (result: AgentRequestState) => void = () => {},
+      streamed?: StreamedAgentTurn,
+    ) => {
+      const result = await recoverAgentRequest(
+        scope.reader,
+        requestId,
+        signal,
+        onFound,
+        (state) =>
+          canDisplaySelection(
+            scope,
+            blockId,
+            readAgentSelection(state.selection, requestId),
+          ),
+      );
+      const selectionResult = result.selection_result;
+      if (selectionResult) {
+        setLiveTurns((current) => ({
+          ...current,
+          [requestId]: {
+            ...current[requestId],
+            answers: current[requestId]?.answers ?? [],
+            selectionResult,
+          },
+        }));
+      }
+      const selection = readAgentSelection(result.selection, requestId);
+      if (
+        result.status === 'running' &&
+        canDisplaySelection(scope, blockId, selection)
+      ) {
+        setTurnSelection(scope, selection);
+        return;
+      }
+      await finishTurn(
+        scope,
+        requestId,
+        {
+          status: result.status,
+          commit: result.result ?? streamed?.commit,
+          error: agentResponseError(result.error, 'request') ?? streamed?.error,
+        },
+        signal,
+      );
+    },
+    [blockId, finishTurn, setTurnSelection],
+  );
+
+  const reportRecoveryError = useCallback(
+    (scope: AgentScope, cause: unknown) => {
+      const error = normalizeAgentError(cause);
+      if (blockId && error.info.status === 404 && scope.requestId) {
+        const store = useAgentStatusStore.getState();
+        if (store.byExperienceId[blockId]?.requestId === scope.requestId)
+          store.clear(blockId);
+        resetTurn(scope);
+      }
+      setHistoryLoaded(true);
+      setError(error.message);
+    },
+    [blockId, resetTurn],
+  );
+
+  const resumeRequest = useCallback(
+    async (scope: AgentScope, requestId: string) => {
+      if (
+        scopeRef.current !== scope ||
+        scope.controller ||
+        scope.requestId !== requestId
+      )
+        return;
+      const controller = new AbortController();
+      scope.controller = controller;
+      scope.observer = controller;
+      try {
+        await reconcileRequest(scope, requestId, controller.signal);
+      } catch (cause) {
+        if (!controller.signal.aborted) reportRecoveryError(scope, cause);
+      } finally {
+        if (scope.controller === controller) scope.controller = null;
+        if (scope.observer === controller) scope.observer = undefined;
+      }
+    },
+    [reconcileRequest, reportRecoveryError],
+  );
+
   useEffect(() => {
-    const history = queryClient.getQueryData<MessageItem[]>(historyKey);
+    const history = queryClient.getQueryData<AgentHistoryItem[]>(historyKey);
     setReady(false);
     setHistoryLoaded(history !== undefined);
     setError(null);
     setFailure(undefined);
     setWorkingRequestId(null);
     setWorkingText(undefined);
+    setActiveSelection(null);
+    setSelectionIssue(undefined);
+    setStopping(false);
+    setNotice(undefined);
     setLiveTurns({});
     setItems(history ?? []);
     if (!blockId || !/^\d+$/.test(blockId) || !authenticated) {
@@ -204,6 +367,9 @@ export function useExperienceAgent(
       reader: readerRef.current.reader,
       controller: null,
       requestId: null,
+      selection: null,
+      retiredSelections: new Set(),
+      stopRequested: false,
       refreshedCommits: new Set(),
     };
     scopeRef.current = scope;
@@ -212,6 +378,7 @@ export function useExperienceAgent(
       if (scope.controller) return;
       const controller = new AbortController();
       scope.controller = controller;
+      scope.observer = controller;
       const { signal } = controller;
       try {
         const [state, history] = await Promise.all([
@@ -236,44 +403,21 @@ export function useExperienceAgent(
           setWorkingRequestId(requestId);
           if (local?.requestId !== requestId || local.kind !== 'working')
             useAgentStatusStore.getState().start(blockId, requestId);
+          const selection = readAgentSelection(state.selection, requestId);
+          if (canDisplaySelection(scope, blockId, selection))
+            setTurnSelection(scope, selection);
         }
-        const result = await recoverAgentRequest(
-          scope.reader,
-          requestId,
-          signal,
-          () => {
-            setWorkingRequestId(requestId);
-          },
-        );
-        await finishTurn(
-          scope,
-          requestId,
-          {
-            status: result.status,
-            commit: result.result ?? undefined,
-            error: agentResponseError(result.error, 'request'),
-          },
-          signal,
-        );
+        await reconcileRequest(scope, requestId, signal);
       } catch (cause) {
-        if (!signal.aborted) {
-          const failure = normalizeAgentError(cause);
-          if (failure.info.status === 404 && scope.requestId) {
-            const store = useAgentStatusStore.getState();
-            if (store.byExperienceId[blockId]?.requestId === scope.requestId)
-              store.clear(blockId);
-            resetTurn(scope);
-          }
-          setHistoryLoaded(true);
-          setError(failure.message);
-        }
+        if (!signal.aborted) reportRecoveryError(scope, cause);
       } finally {
         if (scope.controller === controller) scope.controller = null;
+        if (scope.observer === controller) scope.observer = undefined;
       }
     };
 
     const resume = () => {
-      if (scope.requestId) void restore();
+      if (scope.requestId) void resumeRequest(scope, scope.requestId);
     };
     void restore();
     window.addEventListener('online', resume);
@@ -282,55 +426,119 @@ export function useExperienceAgent(
       window.removeEventListener('online', resume);
       window.removeEventListener('focus', resume);
       scope.controller?.abort();
+      scope.cancelController?.abort();
       if (scopeRef.current === scope) scopeRef.current = null;
     };
   }, [
     applyHistory,
     authenticated,
     blockId,
-    finishTurn,
     historyKey,
     queryClient,
-    resetTurn,
+    reconcileRequest,
+    reportRecoveryError,
+    resumeRequest,
     sessionVersion,
+    setTurnSelection,
   ]);
+
+  useEffect(() => {
+    const scope = scopeRef.current;
+    if (!scope || !activeSelection) return;
+    const timeout = window.setTimeout(
+      () => {
+        if (
+          scopeRef.current !== scope ||
+          scope.selection?.selection_id !== activeSelection.selection_id
+        )
+          return;
+        setTurnSelection(scope, null);
+        setWorkingText('선택 결과를 확인하고 있어요.');
+        void resumeRequest(scope, activeSelection.request_id);
+      },
+      Math.max(0, Date.parse(activeSelection.expires_at) - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [activeSelection, resumeRequest, setTurnSelection]);
 
   const runTurn = useCallback(
     async (input: TurnInput) => {
       const scope = scopeRef.current;
       if (!scope || !blockId) return;
       const store = useAgentStatusStore.getState();
-      if (scope.controller || !store.reserve(blockId))
+      const submittedSelection =
+        'selection' in input ? input.selection : undefined;
+      if (
+        submittedSelection &&
+        (scope.selection?.selection_id !== submittedSelection.selection_id ||
+          !canDisplaySelection(scope, blockId, submittedSelection))
+      )
+        return;
+      // 활성 카드 제출은 재진입·포커스 복귀의 조회보다 우선한다.
+      if (
+        submittedSelection &&
+        scope.observer &&
+        scope.controller === scope.observer &&
+        !scope.cancelController
+      ) {
+        scope.observer.abort();
+        scope.controller = null;
+      }
+      if (
+        scope.controller ||
+        scope.cancelController ||
+        (!submittedSelection && !store.reserve(blockId))
+      )
         throw new Error(AGENT_BUSY_MESSAGE);
 
       const controller = new AbortController();
       const { signal } = controller;
       scope.controller = controller;
-      let requestId: string | undefined;
+      let requestId = submittedSelection?.request_id;
+      let session: { sessionId: string; ticket: string } | undefined;
       let accepted = false;
       setError(null);
+      if (submittedSelection) setSelectionIssue(undefined);
 
       try {
-        const response = await experienceMapAiControllerIssueTicket(
-          {
+        if (!submittedSelection) {
+          const ticketInput = {
             block_id: blockId,
-            ...('requestId' in input ? { request_id: input.requestId } : {}),
-          },
-          undefined,
-          signal,
-        );
-        signal.throwIfAborted();
-        if (!response.result) throw agentHttpError(200, response);
-        const { ticket, session_id: sessionId, request_id } = response.result;
-        requestId = request_id;
-        scope.requestId = requestId;
-        scope.turnSession = { sessionId, ticket };
-        store.start(blockId, requestId);
-        store.release(blockId);
-        setWorkingRequestId(requestId);
-        setWorkingText(undefined);
-        setFailure(undefined);
+            ...('requestId' in input
+              ? {
+                  request_id: input.requestId,
+                  ...(input.attachmentIds.length
+                    ? { attachment_ids: input.attachmentIds }
+                    : {}),
+                }
+              : {}),
+          };
+          const response = await experienceMapAiControllerIssueTicket(
+            ticketInput,
+            undefined,
+            signal,
+          );
+          signal.throwIfAborted();
+          if (!response.result) throw agentHttpError(200, response);
+          const { ticket, session_id: sessionId, request_id } = response.result;
+          if ('requestId' in input && input.requestId !== request_id)
+            throw new ExperienceAgentError(
+              '같은 요청의 재시도 티켓을 받지 못했어요.',
+              'request',
+            );
+          requestId = request_id;
+          session = { sessionId, ticket };
+          scope.requestId = requestId;
+          store.start(blockId, requestId);
+          store.release(blockId);
+          setWorkingRequestId(requestId);
+          setWorkingText(undefined);
+          setNotice(undefined);
+          if ('text' in input) setFailure(undefined);
+        }
+        if (!requestId) return;
 
+        const id = requestId;
         const turn: StreamedAgentTurn = {};
         const onOpen = () => {
           if (accepted || signal.aborted) return;
@@ -338,49 +546,72 @@ export function useExperienceAgent(
           if ('text' in input) {
             setLiveTurns((current) => ({
               ...current,
-              [request_id]: { text: input.text, answers: [] },
+              [id]: { text: input.text, answers: [] },
             }));
             input.onAccepted();
+          } else if ('requestId' in input) {
+            setFailure(undefined);
+            setItems((current) =>
+              current.map((item) =>
+                item.request_id === id
+                  ? { ...item, selection: null, ai_responses: [] }
+                  : item,
+              ),
+            );
+            setLiveTurns((current) => ({
+              ...current,
+              [id]: { text: current[id]?.text, answers: [] },
+            }));
           }
         };
         const onEvent = (event: StreamEvent) => {
           if (signal.aborted) return;
           const previousCommit = turn.commit;
-          consumeAgentTurnEvent(
-            turn,
-            request_id,
-            event,
-            setWorkingText,
-            (answer) => {
-              setLiveTurns((current) => ({
-                ...current,
-                [request_id]: {
-                  ...current[request_id],
-                  answers: [...(current[request_id]?.answers ?? []), answer],
-                },
-              }));
-            },
-          );
+          const previousSelection = turn.selection;
+          consumeAgentTurnEvent(turn, id, event, setWorkingText, (answer) => {
+            setLiveTurns((current) => ({
+              ...current,
+              [id]: {
+                ...current[id],
+                answers: [...(current[id]?.answers ?? []), answer],
+              },
+            }));
+          });
+          if (
+            turn.selection !== previousSelection &&
+            canDisplaySelection(scope, blockId, turn.selection)
+          )
+            setTurnSelection(scope, turn.selection);
           if (turn.commit && turn.commit !== previousCommit)
             void refreshCommittedMap(scope, turn.commit, signal);
         };
 
         let streamError: ExperienceAgentError | undefined;
         try {
-          const options = { sessionId, ticket, signal, onOpen, onEvent };
-          if ('text' in input) {
+          const options = { signal, onOpen, onEvent };
+          if ('selection' in input) {
+            await scope.reader.withTicket(
+              (readSession) =>
+                streamExperienceAgentSelection({
+                  ...options,
+                  ...readSession,
+                  requestId: id,
+                  selectionId: input.selection.selection_id,
+                  candidateIds: input.candidateIds,
+                }),
+              signal,
+            );
+          } else if (session && 'text' in input) {
             await streamExperienceAgentChat({
               ...options,
-              requestId,
+              ...session,
+              requestId: id,
               text: input.text,
               contextExperienceId: blockId,
               view,
             });
-          } else {
-            await streamExperienceAgentRetry({
-              ...options,
-              body: { request_id: requestId },
-            });
+          } else if (session) {
+            await streamExperienceAgentRetry({ ...options, ...session });
           }
         } catch (cause) {
           signal.throwIfAborted();
@@ -390,37 +621,89 @@ export function useExperienceAgent(
             throw streamError;
         }
 
-        if (turn.status !== 'completed' && turn.status !== 'failed') {
-          try {
-            const result = await recoverAgentRequest(
-              scope.reader,
-              requestId,
-              signal,
-              onOpen,
-            );
-            turn.status = result.status;
-            turn.commit = result.result ?? turn.commit;
-            turn.error =
-              agentResponseError(result.error, 'request') ?? turn.error;
-          } catch (cause) {
-            signal.throwIfAborted();
-            const recoveryError = normalizeAgentError(cause);
-            if (recoveryError.info.status === 404) {
-              if (!accepted) throw streamError ?? turn.error ?? recoveryError;
-              turn.status = 'failed';
-              turn.error ??= streamError ?? recoveryError;
-            } else {
-              // 서버 작업은 계속될 수 있으므로 포커스 복귀나 재접속 시 조회를 이어간다.
-              setError((turn.error ?? streamError ?? recoveryError).message);
-              return;
-            }
-          }
+        if (turn.status === 'completed') {
+          await finishTurn(scope, id, turn, signal);
+          return;
         }
 
-        await finishTurn(scope, requestId, turn, signal);
+        if (
+          submittedSelection &&
+          scope.selection?.selection_id === submittedSelection.selection_id &&
+          canDisplaySelection(scope, blockId, submittedSelection) &&
+          turn.error?.info.code === 'selection_overlap'
+        ) {
+          setSelectionIssue({
+            message: turn.error.message,
+            candidateIds: turn.error.info.candidateIds,
+          });
+          return;
+        }
+
+        if (
+          turn.status === 'running' &&
+          canDisplaySelection(scope, blockId, turn.selection)
+        ) {
+          if (
+            submittedSelection?.selection_id === turn.selection.selection_id &&
+            turn.error
+          ) {
+            setSelectionIssue({
+              message: turn.error.message,
+              candidateIds: turn.error.info.candidateIds,
+            });
+          }
+          return;
+        }
+
+        try {
+          await reconcileRequest(
+            scope,
+            id,
+            signal,
+            (result) => {
+              if ('text' in input || result.status !== 'failed') onOpen();
+            },
+            turn,
+          );
+          const selectionError = turn.error ?? streamError;
+          if (
+            submittedSelection &&
+            scope.selection?.selection_id === submittedSelection.selection_id &&
+            selectionError
+          ) {
+            setSelectionIssue({
+              message: selectionError.message,
+              candidateIds: selectionError.info.candidateIds,
+            });
+          }
+        } catch (cause) {
+          signal.throwIfAborted();
+          const recoveryError = normalizeAgentError(cause);
+          if (recoveryError.info.status === 404 && !accepted)
+            throw streamError ?? turn.error ?? recoveryError;
+          if (turn.status === 'failed' || recoveryError.info.status === 404) {
+            const error = turn.error ?? streamError ?? recoveryError;
+            await finishTurn(
+              scope,
+              id,
+              {
+                status: 'failed',
+                error: new ExperienceAgentError(error.message, error.source, {
+                  ...error.info,
+                  retryable: false,
+                }),
+              },
+              signal,
+            );
+          } else {
+            // 포커스 복귀나 재접속에서 같은 요청의 조회를 이어간다.
+            setError((turn.error ?? streamError ?? recoveryError).message);
+          }
+        }
       } catch (cause) {
         signal.throwIfAborted();
-        if (requestId && scope.requestId === requestId) {
+        const error = normalizeAgentError(cause);
+        if (!submittedSelection && requestId && scope.requestId === requestId) {
           resetTurn(scope);
           if (
             useAgentStatusStore.getState().byExperienceId[blockId]
@@ -428,13 +711,28 @@ export function useExperienceAgent(
           )
             store.clear(blockId);
         }
-        throw normalizeAgentError(cause);
+        if (
+          'requestId' in input &&
+          (error.info.code === 'retry_not_allowed' ||
+            error.info.code === 'retry_expired' ||
+            error.info.status === 410)
+        )
+          setFailure({ requestId: input.requestId, error });
+        throw error;
       } finally {
-        if (!requestId) store.release(blockId);
+        if (!submittedSelection && !requestId) store.release(blockId);
         if (scope.controller === controller) scope.controller = null;
       }
     },
-    [blockId, finishTurn, refreshCommittedMap, resetTurn, view],
+    [
+      blockId,
+      finishTurn,
+      reconcileRequest,
+      refreshCommittedMap,
+      resetTurn,
+      setTurnSelection,
+      view,
+    ],
   );
 
   const send = useCallback(
@@ -448,19 +746,50 @@ export function useExperienceAgent(
 
   const stop = useCallback(async () => {
     const scope = scopeRef.current;
-    if (!scope?.requestId || !blockId) return;
+    if (!scope?.requestId || scope.stopRequested || scope.cancelController)
+      return;
     const requestId = scope.requestId;
-    const session = scope.turnSession ?? (await scope.reader.getTicket());
-    await cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost(
-      session.sessionId,
-      requestId,
-      agentAuth(session.ticket),
-    );
-    if (scopeRef.current !== scope || scope.requestId !== requestId) return;
-    scope.controller?.abort();
-    resetTurn(scope);
-    useAgentStatusStore.getState().clear(blockId);
-  }, [blockId, resetTurn]);
+    const controller = new AbortController();
+    scope.cancelController = controller;
+    setStopping(true);
+    try {
+      await scope.reader.withTicket(
+        ({ sessionId, ticket }) =>
+          cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost(
+            sessionId,
+            requestId,
+            agentAuth(ticket),
+            controller.signal,
+          ),
+        controller.signal,
+      );
+      if (scopeRef.current !== scope || scope.requestId !== requestId) return;
+      scope.stopRequested = true;
+      scope.controller?.abort();
+      scope.controller = null;
+      setTurnSelection(scope, null);
+      setWorkingText('중지 결과를 확인하고 있어요.');
+      void resumeRequest(scope, requestId);
+    } catch (cause) {
+      if (!controller.signal.aborted && scope.requestId === requestId) {
+        setStopping(false);
+        throw normalizeAgentError(cause);
+      }
+    } finally {
+      if (scope.cancelController === controller)
+        scope.cancelController = undefined;
+    }
+  }, [resumeRequest, setTurnSelection]);
+
+  const submitSelection = useCallback(
+    async (selectionId: string, ids: readonly string[]) => {
+      const selection = scopeRef.current?.selection;
+      if (!selection || selection.selection_id !== selectionId) return;
+      const candidateIds = validCandidateIds(selection, ids);
+      if (candidateIds.length) await runTurn({ selection, candidateIds });
+    },
+    [runTurn],
+  );
 
   const revert = useCallback(async (requestId: string) => {
     const response = await experienceMapAiControllerRevert({
@@ -483,14 +812,32 @@ export function useExperienceAgent(
     messages,
     isWorking: Boolean(workingRequestId),
     workingText,
+    stopping,
+    notice,
+    ...(activeSelection && {
+      activeSelection: {
+        selection: activeSelection,
+        issue: selectionIssue,
+        onSubmit: submitSelection,
+      },
+    }),
     ...(failure && {
       failure: {
         nodeId: failure.error.info.failedNode ?? 'unknown',
         code: failure.error.info.code,
         message: failure.error.message,
-        retryable: failure.error.info.retryable ?? false,
-        ...(failure.error.info.retryable && {
-          onRetry: () => runTurn({ requestId: failure.requestId }),
+        retryable: canRetryAgentFailure(failure.error),
+        ...(canRetryAgentFailure(failure.error) && {
+          onRetry: () =>
+            runTurn({
+              requestId: failure.requestId,
+              attachmentIds: (
+                items.find((item) => item.request_id === failure.requestId)
+                  ?.attachments ?? []
+              ).flatMap((file) =>
+                file.attachment_id ? [file.attachment_id] : [],
+              ),
+            }),
         }),
       },
     }),
