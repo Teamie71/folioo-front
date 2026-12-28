@@ -1,72 +1,40 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
+import { AGENT_TOAST_DURATION_MS, AgentToast } from './agent/AgentToast';
 
-type CompletionNotice = {
+export type AgentFloatingNoticeKind = 'success' | 'error' | 'selectionWaiting';
+
+type AgentFloatingNotice = {
   experienceId: string;
   requestId: string;
   experienceName: string;
+  kind: AgentFloatingNoticeKind;
 };
 
-function AgentCompletionToast({
-  notice,
-  onConfirm,
-  onDismiss,
-}: {
-  notice: CompletionNotice;
-  onConfirm: () => void;
-  onDismiss: () => void;
-}) {
-  useEffect(() => {
-    let timer: number | undefined;
-    const updateTimer = () => {
-      window.clearTimeout(timer);
-      if (document.visibilityState === 'visible' && document.hasFocus())
-        timer = window.setTimeout(onDismiss, 6000);
-    };
-    updateTimer();
-    document.addEventListener('visibilitychange', updateTimer);
-    window.addEventListener('focus', updateTimer);
-    window.addEventListener('blur', updateTimer);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', updateTimer);
-      window.removeEventListener('focus', updateTimer);
-      window.removeEventListener('blur', updateTimer);
-    };
-  }, [notice, onDismiss]);
-
-  return createPortal(
-    <div
-      role='status'
-      className='text-gray9 border-gray3 fixed right-[32px] bottom-[40px] z-[1000] flex max-w-[calc(100vw-64px)] items-center rounded-[12px] border bg-[#f5f4ff] px-[32px] py-[16px] font-sans text-[16px] leading-[24px] font-semibold tracking-normal shadow-[0_4px_8px_rgba(0,0,0,0.2)]'
-    >
-      <span className='min-w-0 break-keep'>
-        {notice.experienceName} AI 에이전트가 작업을 완료했어요!
-      </span>
-      <button
-        type='button'
-        onClick={onConfirm}
-        className='typo-b2-sb text-main ml-[28px] shrink-0 cursor-pointer whitespace-nowrap underline underline-offset-[3px]'
-      >
-        확인하기
-      </button>
-    </div>,
-    document.body,
-  );
+export function formatAgentFloatingNoticeMessage(
+  kind: AgentFloatingNoticeKind,
+  experienceName: string,
+): string {
+  if (kind === 'error') {
+    return `${experienceName} 에이전트가 작업을 완료하지 못했어요.`;
+  }
+  if (kind === 'selectionWaiting') {
+    return `${experienceName} 에이전트가 경험 선택을 기다리고 있어요.`;
+  }
+  return `${experienceName} 에이전트가 작업을 완료했어요.`;
 }
 
-/** 다른 활동이나 화면을 보는 동안 완료된 에이전트 응답을 알린다. */
+/** 다른 활동이나 화면을 보는 동안 완료·실패·경험 선택 대기 상태의 에이전트 응답을 알린다. */
 export function AgentCompletionToastHost() {
   const pathname = usePathname();
   const router = useRouter();
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
-  const [notices, setNotices] = useState<CompletionNotice[]>([]);
+  const [notices, setNotices] = useState<AgentFloatingNotice[]>([]);
   const notice = notices[0];
 
   useEffect(() => {
@@ -76,7 +44,7 @@ export function AgentCompletionToastHost() {
       )) {
         const before = previous.byExperienceId[experienceId];
         if (
-          status.kind !== 'success' ||
+          (status.kind !== 'success' && status.kind !== 'error') ||
           before?.kind !== 'working' ||
           before.requestId !== status.requestId
         )
@@ -99,6 +67,7 @@ export function AgentCompletionToastHost() {
             experienceId,
             requestId: status.requestId,
             experienceName: experience?.name ?? '해당 활동',
+            kind: status.kind === 'error' ? 'error' : 'success',
           },
         ]);
       }
@@ -124,10 +93,19 @@ export function AgentCompletionToastHost() {
   };
 
   return notice ? (
-    <AgentCompletionToast
-      key={`${notice.experienceId}:${notice.requestId}`}
-      notice={notice}
-      onConfirm={confirm}
+    <AgentToast
+      key={`${notice.experienceId}:${notice.requestId}:${notice.kind}`}
+      appearance='floating'
+      placement='bottomRight'
+      duration={AGENT_TOAST_DURATION_MS}
+      message={formatAgentFloatingNoticeMessage(
+        notice.kind,
+        notice.experienceName,
+      )}
+      action={{
+        label: '확인하기',
+        onClick: confirm,
+      }}
       onDismiss={dismiss}
     />
   ) : null;

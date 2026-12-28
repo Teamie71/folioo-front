@@ -46,7 +46,7 @@ export function KakaoMoveModal({
           type='button'
           onClick={onPrimaryClick}
           disabled={!onPrimaryClick || pending}
-          className='mt-[20px] flex h-[40px] w-[304px] cursor-pointer items-center justify-center gap-[8px] rounded-[10px] bg-[#FEE500] px-[16px] text-[16px] leading-[20px] font-semibold text-black/85 disabled:opacity-100'
+          className='focus-visible:outline-main mt-[20px] flex h-[40px] w-[304px] cursor-pointer items-center justify-center gap-[8px] rounded-[10px] bg-[#FEE500] px-[16px] text-[16px] leading-[20px] font-semibold text-black/85 transition-[filter,transform] duration-120 ease-out hover:brightness-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-100'
         >
           <KakaoLogo />
           {pending ? '연결 확인 중...' : '카카오톡에서 정리하기'}
