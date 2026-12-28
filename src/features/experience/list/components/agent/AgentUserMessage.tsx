@@ -82,38 +82,37 @@ export function AgentUserMessage({
       )}
 
       {(content || source === 'kakao') && (
-        <div className='flex max-w-full flex-col items-end gap-[4px]'>
-          {content && (
-            <div className='group relative flex max-w-full flex-col items-end'>
-              <p className={styles.userBubble}>{content}</p>
-              <div className='pointer-events-none absolute top-full right-0 z-10 flex items-center gap-[4px] pt-[4px] opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'>
-                {copied && (
-                  <span
-                    role='status'
-                    aria-live='polite'
-                    className='typo-c2 text-gray6'
-                  >
-                    복사됨
-                  </span>
-                )}
-                <button
-                  type='button'
-                  onClick={() => {
-                    void handleCopy();
-                  }}
-                  aria-label='메시지 복사'
-                  className='text-gray5 hover:bg-gray2 hover:text-gray6 focus-visible:outline-main flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-[background-color,color,transform] duration-120 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-95'
-                >
-                  <AgentCopyIcon className='size-[24px]' />
-                </button>
-              </div>
-            </div>
-          )}
+        <div className='group relative flex max-w-full flex-col items-end gap-[4px]'>
+          {content && <p className={styles.userBubble}>{content}</p>}
 
           {source === 'kakao' && (
             <span className='typo-c2 text-gray9 flex items-center justify-end'>
               카카오톡에서 전송
             </span>
+          )}
+
+          {content && (
+            <div className='pointer-events-none absolute top-full right-0 z-10 flex items-center gap-[4px] pt-[4px] opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'>
+              {copied && (
+                <span
+                  role='status'
+                  aria-live='polite'
+                  className='typo-c2 text-gray6'
+                >
+                  복사됨
+                </span>
+              )}
+              <button
+                type='button'
+                onClick={() => {
+                  void handleCopy();
+                }}
+                aria-label='메시지 복사'
+                className='text-gray5 hover:bg-gray2 focus-visible:outline-main flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-[background-color,color,transform] duration-120 ease-out hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-95'
+              >
+                <AgentCopyIcon className='size-[24px]' />
+              </button>
+            </div>
           )}
         </div>
       )}
