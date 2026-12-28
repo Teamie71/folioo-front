@@ -76,7 +76,7 @@ export const FullFlowAllStates: Story = {
             content: '',
             selectionCard: {
               title:
-                '파일에서 여러 개의 경험을 찾았어요.\n어떤 경험을 새로운 활동 1에 정리할까요?',
+                '여러 개의 경험을 찾았어요.\n어떤 경험을 새로운 활동 1에 정리할까요?',
               options: [
                 { id: '1', label: '디자인 시스템 토큰 개편 및 문서화' },
                 { id: '2', label: '에이전트 UI 컴포넌트 표준화' },
@@ -298,7 +298,7 @@ export const SelectionQuestionCard: Story = {
             content: '',
             selectionCard: {
               title:
-                '파일에서 여러 개의 경험을 찾았어요.\n어떤 경험을 새로운 활동 1에 정리할까요?',
+                '여러 개의 경험을 찾았어요.\n어떤 경험을 새로운 활동 1에 정리할까요?',
               options: [
                 { id: '1', label: '디자인 시스템 토큰 개편 및 문서화' },
                 { id: '2', label: '에이전트 UI 컴포넌트 표준화' },

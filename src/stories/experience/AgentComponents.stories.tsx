@@ -178,7 +178,7 @@ function SelectionCardDemo() {
     <div className='flex flex-col gap-[12px] rounded-[12px] bg-[#f7f7f8] p-[24px]'>
       <AgentSelectionCard
         title={
-          '파일에서 여러 개의 경험을 찾았어요.\n어떤 경험을 디자인 시스템 프로젝트에 정리할까요?'
+          '여러 개의 경험을 찾았어요.\n어떤 경험을 디자인 시스템 프로젝트에 정리할까요?'
         }
         options={[
           { id: 'exp-1', label: '디자인 토큰 구조 개편 및 문서화' },
