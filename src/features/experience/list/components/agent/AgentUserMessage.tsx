@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { AgentCopyIcon } from '@/components/icons/agent/AgentCopyIcon';
 import styles from '@/styles/experience-agent.module.css';
 import { cn } from '@/utils/utils';
@@ -57,7 +58,7 @@ export function AgentUserMessage({
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
         setCopied(false);
-      }, 1500);
+      }, 2000);
     } catch {
       // 클립보드 권한이 거부된 환경에서는 조용히 무시한다.
     }
@@ -92,25 +93,30 @@ export function AgentUserMessage({
           )}
 
           {content && (
-            <div className='pointer-events-none absolute top-full right-0 z-10 flex items-center gap-[4px] pt-[4px] opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'>
-              {copied && (
-                <span
-                  role='status'
-                  aria-live='polite'
-                  className='typo-c2 text-gray6'
-                >
-                  복사됨
-                </span>
+            <div
+              className={cn(
+                'absolute top-full right-0 z-10 flex items-center pt-[4px] transition-opacity',
+                copied
+                  ? 'pointer-events-auto opacity-100'
+                  : 'pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100',
               )}
+            >
+              <span className='sr-only' role='status' aria-live='polite'>
+                {copied ? '복사되었어요.' : ''}
+              </span>
               <button
                 type='button'
                 onClick={() => {
                   void handleCopy();
                 }}
-                aria-label='메시지 복사'
+                aria-label={copied ? '복사 완료' : '메시지 복사'}
                 className='text-gray5 hover:bg-gray2 focus-visible:outline-main flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-[background-color,color,transform] duration-120 ease-out hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-95'
               >
-                <AgentCopyIcon className='size-[24px]' />
+                {copied ? (
+                  <Check aria-hidden className='size-[18px]' strokeWidth={2} />
+                ) : (
+                  <AgentCopyIcon className='size-[24px]' />
+                )}
               </button>
             </div>
           )}
