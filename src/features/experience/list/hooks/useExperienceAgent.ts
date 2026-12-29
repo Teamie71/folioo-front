@@ -109,6 +109,7 @@ export function useExperienceAgent(
     cachedHistory !== undefined,
   );
   const [workingRequestId, setWorkingRequestId] = useState<string | null>(null);
+  const [startedRequestId, setStartedRequestId] = useState<string | null>(null);
   const [workingText, setWorkingText] = useState<string>();
   const [activeSelection, setActiveSelection] = useState<AgentSelection | null>(
     null,
@@ -158,6 +159,7 @@ export function useExperienceAgent(
       setTurnSelection(scope, null);
       scope.retiredSelections.clear();
       setWorkingRequestId(null);
+      setStartedRequestId(null);
       setWorkingText(undefined);
       setStopping(false);
     },
@@ -253,7 +255,16 @@ export function useExperienceAgent(
         scope.reader,
         requestId,
         signal,
-        onFound,
+        (state) => {
+          if (
+            state.status === 'running' &&
+            state.request_id === requestId &&
+            scope.requestId === requestId
+          ) {
+            setStartedRequestId(requestId);
+          }
+          onFound(state);
+        },
         (state) =>
           canDisplaySelection(
             scope,
@@ -339,6 +350,7 @@ export function useExperienceAgent(
     setError(null);
     setFailure(undefined);
     setWorkingRequestId(null);
+    setStartedRequestId(null);
     setWorkingText(undefined);
     setActiveSelection(null);
     setSelectionIssue(undefined);
@@ -401,6 +413,8 @@ export function useExperienceAgent(
         scope.requestId = requestId;
         if (state.status === 'running') {
           setWorkingRequestId(requestId);
+          if (state.active_request_id === requestId)
+            setStartedRequestId(requestId);
           if (local?.requestId !== requestId || local.kind !== 'working')
             useAgentStatusStore.getState().start(blockId, requestId);
           const selection = readAgentSelection(state.selection, requestId);
@@ -531,6 +545,7 @@ export function useExperienceAgent(
           scope.requestId = requestId;
           store.start(blockId, requestId);
           store.release(blockId);
+          setStartedRequestId(null);
           setWorkingRequestId(requestId);
           setWorkingText(undefined);
           setNotice(undefined);
@@ -566,6 +581,7 @@ export function useExperienceAgent(
         };
         const onEvent = (event: StreamEvent) => {
           if (signal.aborted) return;
+          const wasStarted = turn.started;
           const previousCommit = turn.commit;
           const previousSelection = turn.selection;
           consumeAgentTurnEvent(turn, id, event, setWorkingText, (answer) => {
@@ -577,6 +593,8 @@ export function useExperienceAgent(
               },
             }));
           });
+          if (turn.started && !wasStarted && scope.requestId === id)
+            setStartedRequestId(id);
           if (
             turn.selection !== previousSelection &&
             canDisplaySelection(scope, blockId, turn.selection)
@@ -746,7 +764,12 @@ export function useExperienceAgent(
 
   const stop = useCallback(async () => {
     const scope = scopeRef.current;
-    if (!scope?.requestId || scope.stopRequested || scope.cancelController)
+    if (
+      !scope?.requestId ||
+      scope.requestId !== startedRequestId ||
+      scope.stopRequested ||
+      scope.cancelController
+    )
       return;
     const requestId = scope.requestId;
     const controller = new AbortController();
@@ -779,7 +802,7 @@ export function useExperienceAgent(
       if (scope.cancelController === controller)
         scope.cancelController = undefined;
     }
-  }, [resumeRequest, setTurnSelection]);
+  }, [resumeRequest, setTurnSelection, startedRequestId]);
 
   const submitSelection = useCallback(
     async (selectionId: string, ids: readonly string[]) => {
@@ -846,7 +869,10 @@ export function useExperienceAgent(
   return {
     conversation,
     send,
-    stop,
+    stop:
+      startedRequestId !== null && startedRequestId === workingRequestId
+        ? stop
+        : undefined,
     ready,
     historyLoaded,
     isWorking: Boolean(workingRequestId),

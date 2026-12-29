@@ -287,8 +287,7 @@ export function ExperienceAgentMain({
             : undefined
         }
         canSend={canSend && !effectiveLoadError}
-        isWorking={isWorking}
-        stopping={conversation?.stopping}
+        isWorking={isWorking && Boolean(onStop)}
         docked={docked}
         hasConversation={hasConversation}
         mobile={mobile}

@@ -139,6 +139,7 @@ export async function recoverAgentRequest(
 }
 
 export type StreamedAgentTurn = {
+  started?: boolean;
   status?: RequestStateResponse['status'];
   commit?: ConfirmedCommit;
   error?: ExperienceAgentError;
@@ -154,6 +155,9 @@ export function consumeAgentTurnEvent(
 ) {
   const event = asRecord(data);
   switch (event?.type) {
+    case 'processing_started':
+      if (event.request_id === requestId) turn.started = true;
+      break;
     case 'experience_selection_required':
       turn.selection = readAgentSelection(event, requestId) ?? turn.selection;
       break;

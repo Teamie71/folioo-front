@@ -34,7 +34,6 @@ export type AgentComposerProps = {
   onStop?: () => void | Promise<void>;
   canSend: boolean;
   isWorking?: boolean;
-  stopping?: boolean;
   docked?: boolean;
   hasConversation?: boolean;
   mobile?: boolean;
@@ -67,7 +66,6 @@ export function AgentComposer({
   onStop,
   canSend,
   isWorking = false,
-  stopping = false,
   docked = false,
   hasConversation = false,
   mobile = false,
@@ -274,13 +272,11 @@ export function AgentComposer({
         {isWorking ? (
           <button
             type='button'
-            disabled={stopping}
-            aria-busy={stopping || undefined}
             onClick={() => {
               void onStop?.();
             }}
             aria-label='에이전트 작업 중지'
-            className='bg-main relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full text-white disabled:cursor-not-allowed disabled:opacity-60'
+            className='bg-main relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full text-white'
           >
             <Square className='size-[13px] fill-current' />
           </button>

@@ -64,6 +64,19 @@ afterEach(() => {
 });
 
 describe('text-turn SSE contract', () => {
+  it('confirms the current request only after its processing_started frame', () => {
+    const turn: StreamedAgentTurn = {};
+    const feed = (frame: StreamEvent) =>
+      consumeAgentTurnEvent(turn, requestId, frame, vi.fn(), vi.fn());
+
+    feed(event('ping'));
+    feed(event('processing_started', { request_id: 'other-turn' }));
+    expect(turn.started).toBeUndefined();
+
+    feed(event('processing_started', { request_id: requestId }));
+    expect(turn.started).toBe(true);
+  });
+
   it('sends only request and consumes progress and full answers across chunk boundaries', async () => {
     const frames: StreamEvent[] = [
       event('ping'),
