@@ -16,8 +16,6 @@ import { AgentPromptCards } from './agent/AgentPromptCards';
 
 type Props = {
   conversation?: AgentConversation;
-  dailyChatCount?: number;
-  dailyChatLimit?: number;
   input: string;
   onInputChange: (value: string) => void;
   /** 기존 단일 첨부 호환 props */
@@ -62,8 +60,6 @@ function toComposerFile(file: File): AgentComposerFile {
 
 export function ExperienceAgentMain({
   conversation,
-  dailyChatCount,
-  dailyChatLimit = 40,
   input,
   onInputChange,
   attachment = null,
@@ -95,15 +91,6 @@ export function ExperienceAgentMain({
   );
   const [sentOnce, setSentOnce] = useState(false);
   const docked = sentOnce || hasConversation || Boolean(effectiveLoadError);
-
-  const limit = Math.max(1, Math.floor(dailyChatLimit));
-  const usedCount = Math.max(
-    0,
-    Math.min(limit, Math.floor(dailyChatCount ?? 0)),
-  );
-  const showCount = dailyChatCount !== undefined && usedCount >= limit - 3;
-  const limitReached = dailyChatCount !== undefined && usedCount >= limit;
-  const limitMessage = `오늘 사용 가능한 ${limit}회를 모두 사용했어요. 내일 다시 이어서 도와드릴게요.`;
 
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -179,7 +166,6 @@ export function ExperienceAgentMain({
     accessToken &&
     ready &&
     (onSendFiles || onSend) &&
-    !limitReached &&
     !isWorking &&
     !submitting &&
     !hasUploading &&
@@ -266,7 +252,7 @@ export function ExperienceAgentMain({
         textareaRef={textarea}
         input={input}
         onInputChange={(value) => {
-          if (!limitReached) setNotice(null);
+          setNotice(null);
           onInputChange(value);
         }}
         attachments={resolvedAttachments}
@@ -291,11 +277,6 @@ export function ExperienceAgentMain({
         docked={docked}
         hasConversation={hasConversation}
         mobile={mobile}
-        showCount={showCount}
-        usedCount={usedCount}
-        limit={limit}
-        limitReached={limitReached}
-        limitMessage={limitMessage}
         onHeightChange={setComposerHeight}
       />
 
@@ -316,8 +297,7 @@ export function ExperienceAgentMain({
           className='mt-[20px]'
           onSelectPrompt={(prompt, requiresFile) => {
             onInputChange(prompt);
-            if (limitReached) showNotice(limitMessage);
-            else setNotice(null);
+            setNotice(null);
             textarea.current?.focus({ preventScroll: true });
             if (requiresFile) fileInput.current?.click();
           }}

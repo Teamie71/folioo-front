@@ -80,7 +80,6 @@ function ConnectedAgent({
   visible,
   view,
   conversationOverride,
-  dailyChatCount,
   input,
   onInputChange,
   attachments,
@@ -90,7 +89,6 @@ function ConnectedAgent({
   visible: boolean;
   view: WorkspaceView;
   conversationOverride?: AgentConversation;
-  dailyChatCount?: number;
   input: string;
   onInputChange: (value: string) => void;
   attachments: readonly AgentComposerFile[];
@@ -142,7 +140,6 @@ function ConnectedAgent({
   return (
     <ExperienceAgentMain
       conversation={conversationOverride ?? agent.conversation}
-      dailyChatCount={dailyChatCount}
       input={input}
       onInputChange={onInputChange}
       attachments={attachments}
@@ -162,13 +159,11 @@ function ConnectedAgent({
 
 export function ExperienceListAgentPanel({
   conversations = {},
-  dailyChatCount,
   view = 'list',
   mode = AGENT_PANEL_MODE,
   listLoadError,
 }: {
   conversations?: Readonly<Record<string, AgentConversation>>;
-  dailyChatCount?: number;
   view?: WorkspaceView;
   mode?: AgentPanelMode;
   /** 에이전트 리스트 불러오기 실패(3-1) 상태 제어용 */
@@ -487,7 +482,6 @@ export function ExperienceListAgentPanel({
                   visible={open}
                   view={view}
                   conversationOverride={conversations[experience.id]}
-                  dailyChatCount={dailyChatCount}
                   input={drafts[experience.id] ?? ''}
                   onInputChange={(value) =>
                     setDrafts((prev) => ({ ...prev, [experience.id]: value }))
