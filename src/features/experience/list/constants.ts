@@ -10,8 +10,7 @@ export const MAX_EXPERIENCE_COUNT = 50;
 
 export type AgentPanelMode = 'comingSoon' | 'chat';
 
-export const AGENT_PANEL_MODE: AgentPanelMode =
-  process.env.NEXT_PUBLIC_AGENT_RELEASED === 'true' ? 'chat' : 'comingSoon';
+export const AGENT_PANEL_MODE: AgentPanelMode = 'chat';
 
 export const AGENT_COMING_SOON_COPY = {
   titleFirstLine: '경험 정리를 도와주는',
