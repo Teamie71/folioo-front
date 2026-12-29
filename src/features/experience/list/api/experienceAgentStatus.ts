@@ -2,13 +2,13 @@ import {
   experienceMapAiControllerIssueReadTicket,
   experienceMapAiControllerMarkSeen,
 } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { agentHttpError } from './experienceAgentError';
 
 export async function issueAgentReadTicket(blockId: string) {
   const response = await experienceMapAiControllerIssueReadTicket({
     block_id: blockId,
   });
-  if (!response.result)
-    throw new Error('에이전트 조회용 티켓을 발급받지 못했어요.');
+  if (!response.result) throw agentHttpError(200, response);
   return {
     ticket: response.result.ticket,
     sessionId: response.result.session_id,
