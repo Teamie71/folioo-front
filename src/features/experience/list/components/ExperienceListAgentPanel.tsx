@@ -37,6 +37,8 @@ import {
   AgentStatusIndicator,
   agentStatusLabel,
 } from '@/features/experience/list/components/AgentStatusIndicator';
+import type { AgentComposerFile } from './agent/AgentComposer';
+import { AgentErrorState } from './agent/AgentErrorState';
 
 const PANEL_MIN_WIDTH = 400;
 const PANEL_MAX_WIDTH = 900;
@@ -78,19 +80,21 @@ function ConnectedAgent({
   visible,
   view,
   conversationOverride,
+  dailyChatCount,
   input,
   onInputChange,
-  attachment,
-  onAttachmentChange,
+  attachments,
+  onAttachmentsChange,
 }: {
   experienceId: string;
   visible: boolean;
   view: WorkspaceView;
   conversationOverride?: AgentConversation;
+  dailyChatCount?: number;
   input: string;
   onInputChange: (value: string) => void;
-  attachment: File | null;
-  onAttachmentChange: (file: File | null) => void;
+  attachments: readonly AgentComposerFile[];
+  onAttachmentsChange: (files: AgentComposerFile[]) => void;
 }) {
   const agent = useExperienceAgent(experienceId, view);
   const status = useAgentStatusStore(
@@ -138,10 +142,11 @@ function ConnectedAgent({
   return (
     <ExperienceAgentMain
       conversation={conversationOverride ?? agent.conversation}
+      dailyChatCount={dailyChatCount}
       input={input}
       onInputChange={onInputChange}
-      attachment={attachment}
-      onAttachmentChange={onAttachmentChange}
+      attachments={attachments}
+      onAttachmentsChange={onAttachmentsChange}
       onSend={agent.send}
       onStop={agent.stop}
       ready={agent.ready}
@@ -157,12 +162,20 @@ function ConnectedAgent({
 
 export function ExperienceListAgentPanel({
   conversations = {},
+  dailyChatCount,
   view = 'list',
   mode = AGENT_PANEL_MODE,
+  listLoadError,
 }: {
   conversations?: Readonly<Record<string, AgentConversation>>;
+  dailyChatCount?: number;
   view?: WorkspaceView;
   mode?: AgentPanelMode;
+  /** 에이전트 리스트 불러오기 실패(3-1) 상태 제어용 */
+  listLoadError?: {
+    message?: string;
+    onRetry?: () => void | Promise<void>;
+  };
 }) {
   const isComingSoon = mode === 'comingSoon';
   const open = useExperienceListStore((s) => s.agentOpen);
@@ -250,15 +263,16 @@ export function ExperienceListAgentPanel({
       setKakaoPending(false);
     }
   };
+
   const experience =
     selection?.kind === 'experience'
       ? experiences.find((item) => item.id === selection.id)
       : undefined;
   const showInitialSkeleton = !sessionRestoreAttempted || isContentLoading;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [attachments, setAttachments] = useState<Record<string, File | null>>(
-    {},
-  );
+  const [attachments, setAttachments] = useState<
+    Record<string, AgentComposerFile[]>
+  >({});
   const [panelWidth, setPanelWidth] = useState(PANEL_MIN_WIDTH);
   const reduceMotion = useReducedMotion();
   const [isResizing, setIsResizing] = useState(false);
@@ -388,73 +402,84 @@ export function ExperienceListAgentPanel({
               transition={{ duration: reduceMotion ? 0 : 0.16 }}
             >
               {!experience ? (
-                <nav
-                  aria-label='활동별 AI 에이전트'
-                  className='mt-[24px] min-h-0 flex-1 overflow-y-auto pr-[20px] pb-[24px] pl-[44px]'
-                >
-                  {groups.map((group) => {
-                    const isCollapsed = collapsed[group.id] ?? false;
-                    const selectedGroup =
-                      selection?.kind === 'group' && selection.id === group.id;
-                    return (
-                      <div
-                        key={group.id}
-                        className='mb-[4px] flex flex-col gap-[4px]'
-                      >
-                        <button
-                          type='button'
-                          aria-expanded={!isCollapsed}
-                          aria-controls={`agent-group-${group.id}`}
-                          onClick={() =>
-                            setCollapsed((prev) => ({
-                              ...prev,
-                              [group.id]: !prev[group.id],
-                            }))
-                          }
-                          className={cn(
-                            'text-gray9 flex min-h-[32px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] py-[4px] pr-[8px] pl-[8px] text-left text-[16px] leading-[24px]',
-                            selectedGroup
-                              ? 'bg-gray3'
-                              : !group.isUnclassified && 'hover:bg-gray3',
-                          )}
+                listLoadError ? (
+                  <AgentErrorState
+                    message={listLoadError.message}
+                    onRetry={listLoadError.onRetry}
+                  />
+                ) : (
+                  <nav
+                    aria-label='활동별 AI 에이전트'
+                    className='mt-[24px] min-h-0 flex-1 overflow-y-auto pr-[20px] pb-[24px] pl-[44px]'
+                  >
+                    {groups.map((group) => {
+                      const isCollapsed = collapsed[group.id] ?? false;
+                      const selectedGroup =
+                        selection?.kind === 'group' &&
+                        selection.id === group.id;
+                      return (
+                        <div
+                          key={group.id}
+                          className='mb-[4px] flex flex-col gap-[4px]'
                         >
-                          <ListChevronIcon
-                            aria-hidden
+                          <button
+                            type='button'
+                            aria-expanded={!isCollapsed}
+                            aria-controls={`agent-group-${group.id}`}
+                            onClick={() =>
+                              setCollapsed((prev) => ({
+                                ...prev,
+                                [group.id]: !prev[group.id],
+                              }))
+                            }
                             className={cn(
-                              'size-[16px] shrink-0 transition-transform',
-                              isCollapsed ? 'rotate-90' : 'rotate-180',
+                              'text-gray9 flex min-h-[32px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] py-[4px] pr-[8px] pl-[8px] text-left text-[16px] leading-[24px]',
+                              selectedGroup
+                                ? 'bg-gray3'
+                                : !group.isUnclassified && 'hover:bg-gray3',
                             )}
-                          />
-                          <span className='break-words'>{group.name}</span>
-                        </button>
-                        <ul
-                          id={`agent-group-${group.id}`}
-                          hidden={isCollapsed}
-                          className={
-                            isCollapsed ? 'hidden' : 'flex flex-col gap-[4px]'
-                          }
-                        >
-                          {experiences
-                            .filter((item) => item.groupId === group.id)
-                            .map((item) => (
-                              <AgentListExperienceRow
-                                key={item.id}
-                                item={item}
-                                onSelect={(id) => {
-                                  selectExperience(id);
-                                  window.dispatchEvent(
-                                    new CustomEvent('experience-agent:focus', {
-                                      detail: id,
-                                    }),
-                                  );
-                                }}
-                              />
-                            ))}
-                        </ul>
-                      </div>
-                    );
-                  })}
-                </nav>
+                          >
+                            <ListChevronIcon
+                              aria-hidden
+                              className={cn(
+                                'size-[16px] shrink-0 transition-transform',
+                                isCollapsed ? 'rotate-90' : 'rotate-180',
+                              )}
+                            />
+                            <span className='break-words'>{group.name}</span>
+                          </button>
+                          <ul
+                            id={`agent-group-${group.id}`}
+                            hidden={isCollapsed}
+                            className={
+                              isCollapsed ? 'hidden' : 'flex flex-col gap-[4px]'
+                            }
+                          >
+                            {experiences
+                              .filter((item) => item.groupId === group.id)
+                              .map((item) => (
+                                <AgentListExperienceRow
+                                  key={item.id}
+                                  item={item}
+                                  onSelect={(id) => {
+                                    selectExperience(id);
+                                    window.dispatchEvent(
+                                      new CustomEvent(
+                                        'experience-agent:focus',
+                                        {
+                                          detail: id,
+                                        },
+                                      ),
+                                    );
+                                  }}
+                                />
+                              ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </nav>
+                )
               ) : (
                 <ConnectedAgent
                   key={experience.id}
@@ -462,15 +487,16 @@ export function ExperienceListAgentPanel({
                   visible={open}
                   view={view}
                   conversationOverride={conversations[experience.id]}
+                  dailyChatCount={dailyChatCount}
                   input={drafts[experience.id] ?? ''}
                   onInputChange={(value) =>
                     setDrafts((prev) => ({ ...prev, [experience.id]: value }))
                   }
-                  attachment={attachments[experience.id] ?? null}
-                  onAttachmentChange={(file) =>
+                  attachments={attachments[experience.id] ?? []}
+                  onAttachmentsChange={(files) =>
                     setAttachments((prev) => ({
                       ...prev,
-                      [experience.id]: file,
+                      [experience.id]: files,
                     }))
                   }
                 />

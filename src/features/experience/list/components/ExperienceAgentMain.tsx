@@ -1,48 +1,39 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import styles from '@/styles/experience-agent.module.css';
 import {
   ExperienceAgentConversation,
   type AgentConversation,
 } from './ExperienceAgentConversation';
 import { AgentIcon } from '@/components/icons/agent/AgentIcon';
-import { AttachIcon } from '@/components/icons/AttachIcon';
 import { AgentValidationToast } from './AgentValidationToast';
-import { PdfIcon } from '@/components/icons/PdfIcon';
-import { FileText, Square, X } from 'lucide-react';
-import { SendArrowIcon } from '@/components/icons/SendArrowIcon';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ExperienceAgentSkeleton } from './ExperienceAgentSkeleton';
-
-const SCENARIOS = [
-  {
-    title: '채팅에 나의 경험 입력하기',
-    file: false,
-    prompts: [
-      '고객 문의 200건을 살펴보니 비슷한 질문이 많아서 안내 문구를 바꿨고, 반복 문의가 30% 줄었어.',
-      '팀원마다 자료 정리 방식이 달라서 보기 힘들었어. 그래서 공용 템플릿을 만들었더니, 쓰기도 편하고 보기도 편했어.',
-    ],
-  },
-  {
-    title: '파일로 나의 경험 업로드하기',
-    file: true,
-    prompts: [
-      '이 자기소개서에서 사용한 소재를 경험으로 정리해줘.',
-      '이 회의록을 바탕으로 문제 해결 경험을 정리해줘.',
-    ],
-  },
-] as const;
+import { AgentComposer, type AgentComposerFile } from './agent/AgentComposer';
+import { AgentErrorState } from './agent/AgentErrorState';
+import { AgentPromptCards } from './agent/AgentPromptCards';
 
 type Props = {
   conversation?: AgentConversation;
+  dailyChatCount?: number;
+  dailyChatLimit?: number;
   input: string;
   onInputChange: (value: string) => void;
-  attachment: File | null;
-  onAttachmentChange: (file: File | null) => void;
+  /** 기존 단일 첨부 호환 props */
+  attachment?: File | null;
+  onAttachmentChange?: (file: File | null) => void;
+  /** v.3A 다중 첨부 props (최대 5개, uploading/error 상태 포함) */
+  attachments?: readonly AgentComposerFile[];
+  onAttachmentsChange?: (files: AgentComposerFile[]) => void;
   onSend?: (
     text: string,
     file: File | null,
+    onAccepted: () => void,
+  ) => Promise<void>;
+  onSendFiles?: (
+    text: string,
+    files: readonly AgentComposerFile[],
     onAccepted: () => void,
   ) => Promise<void>;
   onStop?: () => Promise<void>;
@@ -50,42 +41,114 @@ type Props = {
   historyLoading?: boolean;
   isWorking?: boolean;
   error?: string | null;
+  loadError?: {
+    message?: string;
+    onRetry?: () => void | Promise<void>;
+  };
   mobile?: boolean;
 };
 
+let fileUidCounter = 0;
+function toComposerFile(file: File): AgentComposerFile {
+  fileUidCounter += 1;
+  return {
+    id: `${file.name}-${file.size}-${file.lastModified}-${fileUidCounter}`,
+    file,
+    name: file.name,
+    size: file.size,
+    status: 'default',
+  };
+}
+
 export function ExperienceAgentMain({
   conversation,
+  dailyChatCount,
+  dailyChatLimit = 40,
   input,
   onInputChange,
-  attachment,
+  attachment = null,
   onAttachmentChange,
+  attachments: controlledAttachments,
+  onAttachmentsChange,
   onSend,
+  onSendFiles,
   onStop,
   ready = true,
   historyLoading = false,
   isWorking = false,
   error,
+  loadError,
   mobile = false,
 }: Props) {
   const accessToken = useAuthStore((state) => state.accessToken);
   const [submitting, setSubmitting] = useState(false);
   const sendInFlight = useRef(false);
+
+  const effectiveLoadError = loadError ?? conversation?.loadError;
   const hasConversation = Boolean(
     conversation &&
     (conversation.messages.length ||
       conversation.isWorking ||
+      conversation.activeSelection ||
       conversation.notice ||
       conversation.failure),
   );
   const [sentOnce, setSentOnce] = useState(false);
-  const docked = sentOnce || hasConversation;
+  const docked = sentOnce || hasConversation || Boolean(effectiveLoadError);
+
+  const limit = Math.max(1, Math.floor(dailyChatLimit));
+  const usedCount = Math.max(
+    0,
+    Math.min(limit, Math.floor(dailyChatCount ?? 0)),
+  );
+  const showCount = dailyChatCount !== undefined && usedCount >= limit - 3;
+  const limitReached = dailyChatCount !== undefined && usedCount >= limit;
+  const limitMessage = `오늘 사용 가능한 ${limit}회를 모두 사용했어요. 내일 다시 이어서 도와드릴게요.`;
+
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const composer = useRef<HTMLDivElement>(null);
   const composerBeforeDock = useRef<DOMRect | null>(null);
-  const measure = useRef<HTMLDivElement>(null);
-  const composerContent = useRef<HTMLDivElement>(null);
   const [composerHeight, setComposerHeight] = useState(48);
+
+  const resolvedAttachments: readonly AgentComposerFile[] = useMemo(() => {
+    if (controlledAttachments !== undefined) return controlledAttachments;
+    if (!attachment) return [];
+    return [
+      {
+        id: `${attachment.name}-${attachment.size}-${attachment.lastModified}`,
+        file: attachment,
+        name: attachment.name,
+        size: attachment.size,
+        status: 'default',
+      },
+    ];
+  }, [attachment, controlledAttachments]);
+
+  const handleAddFiles = (files: File[]) => {
+    if (onAttachmentsChange) {
+      const next = [...resolvedAttachments, ...files.map(toComposerFile)];
+      onAttachmentsChange(next);
+      return;
+    }
+    if (onAttachmentChange && files[0]) {
+      onAttachmentChange(files[0]);
+    }
+  };
+
+  const handleRemoveFile = (id: string) => {
+    if (onAttachmentsChange) {
+      onAttachmentsChange(resolvedAttachments.filter((item) => item.id !== id));
+      return;
+    }
+    onAttachmentChange?.(null);
+  };
+
+  const clearAttachments = () => {
+    if (onAttachmentsChange) onAttachmentsChange([]);
+    else onAttachmentChange?.(null);
+  };
+
   useLayoutEffect(() => {
     if (!docked || !composerBeforeDock.current || !composer.current) return;
     const before = composerBeforeDock.current;
@@ -102,59 +165,50 @@ export function ExperienceAgentMain({
       { duration: 400, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
     );
   }, [docked]);
-  useLayoutEffect(() => {
-    const container = composer.current;
-    const content = composerContent.current;
-    if (!container || !content) return;
-    const updateHeight = () => {
-      const height = content.getBoundingClientRect().height;
-      container.style.height = `${height}px`;
-      setComposerHeight(height);
-    };
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [historyLoading]);
-  const [multiline, setMultiline] = useState(false);
-  const expanded = Boolean(attachment) || multiline;
-  useLayoutEffect(() => {
-    const update = () => {
-      if (measure.current)
-        setMultiline(measure.current.getBoundingClientRect().height > 22);
-    };
-    const observer = new ResizeObserver(update);
-    if (measure.current) observer.observe(measure.current);
-    update();
-    return () => observer.disconnect();
-  }, [historyLoading, input]);
+
   const [notice, setNotice] = useState<{ message: string; id: number } | null>(
     null,
   );
   const showNotice = (message: string) =>
     setNotice((prev) => ({ message, id: (prev?.id ?? 0) + 1 }));
+
+  const hasUploading = resolvedAttachments.some(
+    (item) => item.status === 'uploading',
+  );
   const canSend = Boolean(
     accessToken &&
     ready &&
-    onSend &&
+    (onSendFiles || onSend) &&
+    !limitReached &&
     !isWorking &&
     !submitting &&
-    (input.trim() || attachment),
+    !hasUploading &&
+    (input.trim() || resolvedAttachments.length > 0),
   );
+
   const send = async () => {
-    if (!canSend || !onSend || sendInFlight.current) return;
+    if (!canSend || sendInFlight.current) return;
     sendInFlight.current = true;
     setSubmitting(true);
     try {
-      await onSend(input, attachment, () => {
+      const onAccepted = () => {
         if (!docked) {
           composerBeforeDock.current =
             composer.current?.getBoundingClientRect() ?? null;
           setSentOnce(true);
         }
         onInputChange('');
-        onAttachmentChange(null);
-      });
+        clearAttachments();
+      };
+      if (onSendFiles) {
+        await onSendFiles(input, resolvedAttachments, onAccepted);
+      } else if (onSend) {
+        await onSend(
+          input,
+          resolvedAttachments[0]?.file ?? attachment ?? null,
+          onAccepted,
+        );
+      }
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
         showNotice(
@@ -173,7 +227,7 @@ export function ExperienceAgentMain({
 
   return (
     <div
-      className={`${styles.mainScroll} ${styles.contentFadeIn} min-h-0 flex-1 overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
+      className={`${styles.mainScroll} ${styles.contentFadeIn} flex min-h-0 flex-1 flex-col overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
       style={{
         paddingBottom: docked
           ? mobile
@@ -183,10 +237,15 @@ export function ExperienceAgentMain({
       }}
       data-agent-main
     >
-      {hasConversation && conversation ? (
+      {effectiveLoadError ? (
+        <AgentErrorState
+          message={effectiveLoadError.message}
+          onRetry={effectiveLoadError.onRetry}
+        />
+      ) : hasConversation && conversation ? (
         <ExperienceAgentConversation
           {...conversation}
-          onRetryBlocked={showNotice}
+          onActionError={showNotice}
         />
       ) : (
         <div
@@ -200,157 +259,46 @@ export function ExperienceAgentMain({
           </p>
         </div>
       )}
-      <div
-        ref={composer}
-        className={`${styles.composer} ${docked ? `${styles.dockedComposer} ${mobile ? styles.mobileDockedComposer : ''}` : hasConversation ? 'mt-[28px]' : mobile ? 'mt-[48px]' : 'mt-[100px]'}`}
-        data-agent-composer
-        data-agent-docked={docked}
-      >
-        <div
-          ref={composerContent}
-          className={`relative flex max-h-[204px] min-h-[48px] w-full rounded-[20px] bg-white ${expanded ? 'flex-col pt-[16px] pb-[48px]' : 'items-center pr-[80px]'}`}
-        >
-          <div
-            ref={measure}
-            aria-hidden
-            style={{ width: 'calc(100% - 108px)' }}
-            className='pointer-events-none invisible absolute top-0 left-[16px] text-[14px] leading-[22px] break-words whitespace-pre-wrap'
-          >
-            {input || ' '}
-            {input.endsWith('\n') ? '\u200b' : ''}
-          </div>
-          <div
-            data-agent-input-scroll
-            className={`${styles.inputScroll} relative z-10 min-h-0 ${expanded ? 'mx-0 mr-[12px] ml-[16px] max-h-[188px] overflow-y-auto pr-[8px]' : 'min-w-0 flex-1 overflow-hidden pr-[8px] pl-[16px]'}`}
-          >
-            {attachment && (
-              <div
-                data-agent-attachment
-                className='border-gray3 relative mb-[8px] flex w-[260px] max-w-full items-center gap-[8px] rounded-[12px] border bg-white p-[10px] pr-[28px]'
-              >
-                <span
-                  aria-hidden
-                  className='flex size-[40px] shrink-0 items-center justify-center'
-                >
-                  {/\.pdf$/i.test(attachment.name) ? (
-                    <PdfIcon />
-                  ) : (
-                    <FileText className='text-gray5 size-[32px]' />
-                  )}
-                </span>
-                <div className='min-w-0 flex-1'>
-                  <p
-                    title={attachment.name}
-                    className='text-gray9 truncate text-[14px] leading-[21px]'
-                  >
-                    {attachment.name}
-                  </p>
-                  <p className='text-gray6 text-[12px] leading-[18px]'>
-                    {(attachment.size / (1024 * 1024)).toFixed(1)} MB
-                  </p>
-                </div>
-                <button
-                  type='button'
-                  onClick={() => onAttachmentChange(null)}
-                  aria-label='첨부 파일 삭제'
-                  className='bg-gray6 absolute top-[8px] right-[8px] flex size-[18px] cursor-pointer items-center justify-center rounded-[4px] text-white'
-                >
-                  <X aria-hidden className='size-[16px]' />
-                </button>
-              </div>
-            )}
-            <textarea
-              ref={textarea}
-              rows={1}
-              value={input}
-              aria-label='에이전트 채팅 입력'
-              placeholder='내용 또는 파일을 추가해 주세요.'
-              onChange={(event) => {
-                setNotice(null);
-                onInputChange(event.target.value);
-              }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
-              className={`text-gray9 placeholder:text-gray5 block [field-sizing:content] min-h-[22px] w-full resize-none overflow-hidden bg-transparent text-[14px] leading-[22px] outline-none ${expanded ? 'p-0' : 'py-[13px]'}`}
-            />
-          </div>
-          <input
-            ref={fileInput}
-            type='file'
-            className='hidden'
-            accept='.pdf,.png,.jpg,.jpeg,.docx,.pptx,.txt'
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (!file) return;
-              if (!/\.(pdf|png|jpe?g|docx|pptx|txt)$/i.test(file.name)) {
-                showNotice(
-                  'PDF, PNG, JPG/JPEG, DOCX, TXT 형식만 업로드 가능해요.',
-                );
-                return;
-              }
-              if (file.size > 5 * 1024 * 1024) {
-                showNotice('업로드 가능한 최대 용량(5MB)을 초과했어요.');
-                return;
-              }
-              setNotice(null);
-              onAttachmentChange(file);
-            }}
-          />
-        </div>
-        <div
-          aria-hidden
-          className='pointer-events-none absolute inset-0 rounded-[20px] shadow-[inset_0px_2px_4px_0px_rgba(0,0,0,0.25)]'
-        />
-        <div className='absolute right-0 bottom-[8px] z-10 flex items-center'>
-          <button
-            type='button'
-            onClick={() => fileInput.current?.click()}
-            aria-label='파일 첨부'
-            className='relative z-10 mr-[8px] flex size-[28px] shrink-0 cursor-pointer items-center justify-center'
-          >
-            <AttachIcon className='h-[23px] w-[20px]' />
-          </button>
-          {isWorking ? (
-            <button
-              type='button'
-              disabled={conversation?.stopping}
-              aria-busy={conversation?.stopping}
-              onClick={() => {
-                void onStop?.().catch((cause) =>
+
+      <AgentComposer
+        composerRef={composer}
+        fileInputRef={fileInput}
+        textareaRef={textarea}
+        input={input}
+        onInputChange={(value) => {
+          if (!limitReached) setNotice(null);
+          onInputChange(value);
+        }}
+        attachments={resolvedAttachments}
+        onAddFiles={handleAddFiles}
+        onRemoveFile={handleRemoveFile}
+        onValidationError={showNotice}
+        onSend={send}
+        onStop={
+          onStop
+            ? () =>
+                onStop().catch((cause) =>
                   showNotice(
                     cause instanceof Error
                       ? cause.message
                       : '작업을 중지하지 못했어요.',
                   ),
-                );
-              }}
-              aria-label='에이전트 작업 중지'
-              className='bg-main relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full text-white disabled:cursor-not-allowed disabled:opacity-60'
-            >
-              <Square className='size-[13px] fill-current' />
-            </button>
-          ) : (
-            <button
-              type='button'
-              onClick={() => void send()}
-              disabled={!canSend}
-              aria-label='전송'
-              className='bg-main disabled:bg-gray4 relative z-10 mr-[12px] flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed'
-            >
-              <SendArrowIcon className='h-[17px] w-[14px]' />
-            </button>
-          )}
-        </div>
-      </div>
+                )
+            : undefined
+        }
+        canSend={canSend && !effectiveLoadError}
+        isWorking={isWorking}
+        stopping={conversation?.stopping}
+        docked={docked}
+        hasConversation={hasConversation}
+        mobile={mobile}
+        showCount={showCount}
+        usedCount={usedCount}
+        limit={limit}
+        limitReached={limitReached}
+        limitMessage={limitMessage}
+        onHeightChange={setComposerHeight}
+      />
 
       {docked && (
         <div
@@ -364,38 +312,19 @@ export function ExperienceAgentMain({
         />
       )}
 
-      {!hasConversation && (
-        <div className='mt-[20px] flex flex-col gap-[8px]'>
-          {SCENARIOS.map((scenario) => (
-            <section key={scenario.title} aria-label={scenario.title}>
-              <h3 className='text-main flex items-center gap-[6px] text-[14px] leading-[24px] font-normal'>
-                <span
-                  aria-hidden
-                  className='size-[9px] shrink-0 rounded-full bg-gradient-to-b from-[#93B3F4]/75 to-[#5060C5]/75'
-                />
-                {scenario.title}
-              </h3>
-              <div className='border-gray4 ml-[4px] flex flex-col gap-[8px] border-l pl-[7px]'>
-                {scenario.prompts.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type='button'
-                    onClick={() => {
-                      onInputChange(prompt);
-                      setNotice(null);
-                      textarea.current?.focus({ preventScroll: true });
-                      if (scenario.file) fileInput.current?.click();
-                    }}
-                    className='border-gray3 text-gray7 bg-gray2 focus-visible:outline-main cursor-pointer rounded-[12px] border p-[10px] text-left text-[14px] leading-[150%] font-normal tracking-normal transition-colors hover:bg-white focus-visible:outline-2'
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+      {!hasConversation && !effectiveLoadError && (
+        <AgentPromptCards
+          className='mt-[20px]'
+          onSelectPrompt={(prompt, requiresFile) => {
+            onInputChange(prompt);
+            if (limitReached) showNotice(limitMessage);
+            else setNotice(null);
+            textarea.current?.focus({ preventScroll: true });
+            if (requiresFile) fileInput.current?.click();
+          }}
+        />
       )}
+
       {notice && (
         <AgentValidationToast
           key={notice.id}
@@ -404,6 +333,7 @@ export function ExperienceAgentMain({
           onDismiss={() => setNotice(null)}
         />
       )}
+
       {error && (
         <p role='alert' className='text-error mt-[8px] text-[12px]'>
           {error}

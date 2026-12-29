@@ -90,9 +90,11 @@
 }
 
 .messages {
+  --agent-message-gap: 2rem;
+
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: var(--agent-message-gap);
 }
 
 .userMessageRow {
@@ -103,10 +105,10 @@
 }
 
 .userBubble {
-  max-width: min(760px, calc(100% - 60px));
-  padding: 4px 10px;
+  max-width: min(320px, 100%);
+  padding: 4px 12px;
   border: 0;
-  border-radius: 10px 10px 2px 10px;
+  border-radius: 8px 8px 4px 8px;
   background: white;
   color: var(--color-gray9);
   font-size: 16px;
@@ -115,15 +117,6 @@
   letter-spacing: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.kakaoSource {
-  margin-top: -6px;
-  color: var(--color-gray6);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  letter-spacing: 0;
 }
 
 .assistantMessage {
@@ -136,26 +129,14 @@
   overflow-wrap: anywhere;
 }
 
-.workingStatus {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 32px;
-  color: var(--color-gray6);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 21px;
-  letter-spacing: 0;
-}
-
 .workingDotSlot {
-  display: flex;
-  flex: 0 0 12px;
+  display: inline-flex;
+  flex: 0 0 20px;
   align-items: center;
   justify-content: center;
-  width: 12px;
-  height: 12px;
-  opacity: 0.6;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
 }
 
 .workingDot {
@@ -163,13 +144,18 @@
   height: 12px;
   border-radius: 50%;
   background: var(--gradient-sub2);
-  animation: agent-dot-pulse 800ms ease-in-out infinite alternate;
+  transform-origin: 50% 50%;
+  animation: agent-dot-breathe 2800ms infinite;
 }
 
 .workingTextTrack {
   position: relative;
   min-width: 0;
   overflow: hidden;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0;
 }
 
 .workingText {
@@ -189,14 +175,21 @@
   animation: agent-text-shimmer 1800ms linear infinite;
 }
 
-@keyframes agent-dot-pulse {
-  from {
-    transform: scale(0.333333);
-    opacity: 0.45;
-  }
-  to {
+@keyframes agent-dot-breathe {
+  0% {
     transform: scale(1);
-    opacity: 1;
+    animation-timing-function: ease-in;
+  }
+  46.66% {
+    transform: scale(0.3333);
+    animation-timing-function: ease-in;
+  }
+  93.2% {
+    transform: scale(1);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: scale(1);
   }
 }
 
@@ -224,6 +217,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 8px;
 }
 
 .revertButton,
@@ -231,7 +225,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 16px;
+  margin-top: 8px;
   padding: 4px 6px;
   border-radius: 8px;
   background: var(--color-gray2);
@@ -263,65 +257,88 @@
 }
 
 .revertError {
-  margin-top: 8px;
   color: var(--color-gray7);
   font-size: 14px;
   line-height: 21px;
 }
 
 .failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: 32px;
 }
-.retryButton {
-  margin-top: 8px;
-  padding: 6px 12px;
-  border: 1px solid var(--color-gray4);
-  border-radius: 100px;
-  background: white;
-  color: var(--color-gray9);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 21px;
-  letter-spacing: 0;
-  text-align: center;
-  cursor: pointer;
-}
-.retryButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-.sentAttachment {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 60px);
-  padding: 10px;
-  border: 1px solid var(--color-gray3);
-  border-radius: 12px;
-  background: white;
-}
-.sentAttachment > span {
+
+.dailyCount {
+  margin-right: 12px;
   flex-shrink: 0;
-}
-.sentAttachmentText {
-  min-width: 0;
-  font-size: 16px;
-  line-height: 24px;
-}
-.sentAttachmentText p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sentAttachmentText span {
   color: var(--color-gray6);
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-align: right;
+}
+
+.dailyCountLimit {
+  color: var(--color-error);
 }
 
 .revertButton:hover:not(:disabled),
 .revertButton:focus-visible {
   background: var(--color-gray3);
   color: var(--color-gray7);
+}
+
+.statusDotBreathing {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .statusDotBreathing {
+    animation: agent-status-breathe 2400ms ease-in-out infinite;
+  }
+}
+
+@keyframes agent-status-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.toastEnter {
+  animation: agent-toast-enter-up 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes agent-toast-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes agent-toast-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toastEnter {
+    animation-name: agent-toast-fade-in;
+  }
 }
 
 .revertIcon {
