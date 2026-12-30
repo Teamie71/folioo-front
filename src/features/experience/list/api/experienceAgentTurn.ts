@@ -172,6 +172,7 @@ export type StreamedAgentTurn = {
   commit?: ConfirmedCommit;
   error?: ExperienceAgentError;
   selection?: SelectionRequiredEvent;
+  failedAttachmentIds?: string[];
 };
 
 export function consumeAgentTurnEvent(
@@ -227,8 +228,14 @@ export function consumeAgentTurnEvent(
         (event.status === 'running' ||
           event.status === 'completed' ||
           event.status === 'failed')
-      )
+      ) {
         turn.status = event.status;
+        if (Array.isArray(event.failed_attachment_ids)) {
+          turn.failedAttachmentIds = event.failed_attachment_ids.filter(
+            (id): id is string => typeof id === 'string',
+          );
+        }
+      }
       break;
     case 'error':
       turn.error = agentResponseError(event.error, 'sse') ?? turn.error;

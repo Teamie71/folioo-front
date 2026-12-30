@@ -6,6 +6,7 @@ import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/e
 import { ExperienceAgentMain } from '@/features/experience/list/components/ExperienceAgentMain';
 import { markAgentStatusSeen } from '@/features/experience/list/api/experienceAgentStatus';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
+import { useAgentAttachments } from '@/features/experience/list/hooks/useAgentAttachments';
 import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -29,7 +30,7 @@ export function MobileConnectedAgent({ experienceId, view }: Props) {
   const markedRequestId = useRef<string | null>(null);
   const markedOpen = useRef(false);
   const [input, setInput] = useState('');
-  const [attachment, setAttachment] = useState<File | null>(null);
+  const attachments = useAgentAttachments(experienceId);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -61,9 +62,7 @@ export function MobileConnectedAgent({ experienceId, view }: Props) {
       conversation={agent.conversation}
       input={input}
       onInputChange={setInput}
-      attachment={attachment}
-      onAttachmentChange={setAttachment}
-      onSend={agent.send}
+      {...attachments.composerProps(agent.send)}
       onStop={agent.stop}
       ready={agent.ready}
       historyLoading={

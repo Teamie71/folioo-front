@@ -4,6 +4,7 @@ import { Fragment, useRef, useState } from 'react';
 import type { SelectionRequiredEvent, SelectionResult } from '@/api/ai/models';
 import styles from '@/styles/experience-agent.module.css';
 import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatusStore';
+import type { AgentMessageAttachment as StoredAttachment } from '../model/agentAttachments';
 import { AgentActionButton } from './agent/AgentActionButton';
 import { AgentErrorState } from './agent/AgentErrorState';
 import {
@@ -29,7 +30,8 @@ export type AgentChatMessage = {
   /** 기존 단일 첨부 호환 필드 */
   attachment?: { name: string; size?: number };
   /** v.3A 다중 파일 첨부 (`default` · `uploading` · `error`) */
-  attachments?: readonly AgentMessageAttachment[];
+  attachments?: readonly (AgentMessageAttachment &
+    Pick<StoredAttachment, 'attachmentId' | 'failed'>)[];
   /** 성공 응답에만 제공. 실제 복원이 성공한 뒤 resolve해야 한다. */
   onRevert?: () => Promise<void>;
   reverted?: boolean;
@@ -150,7 +152,11 @@ export function ExperienceAgentConversation({
   failure,
   loadError,
   onActionError,
-}: AgentConversation & { onActionError?: (message: string) => void }) {
+  onReattach,
+}: AgentConversation & {
+  onActionError?: (message: string) => void;
+  onReattach?: (file: StoredAttachment) => void;
+}) {
   if (loadError) {
     return (
       <AgentErrorState
@@ -172,8 +178,24 @@ export function ExperienceAgentConversation({
         {messages.map((message, index) => {
           if (message.role === 'user') {
             const attachments: readonly AgentMessageAttachment[] | undefined =
-              message.attachments ??
-              (message.attachment ? [message.attachment] : undefined);
+              message.attachments?.map((file) => {
+                if (!file.failed) return file;
+                const { attachmentId, name, size } = file;
+                return {
+                  ...file,
+                  status: 'error' as const,
+                  statusText: '파일 분석 실패',
+                  onRetry:
+                    attachmentId && onReattach
+                      ? () =>
+                          onReattach({
+                            attachmentId,
+                            name,
+                            size: typeof size === 'number' ? size : undefined,
+                          })
+                      : undefined,
+                };
+              }) ?? (message.attachment ? [message.attachment] : undefined);
             const result = message.selectionResult;
             const selectedIds = new Set(result?.selected_candidate_ids);
             return (

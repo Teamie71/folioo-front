@@ -11,6 +11,7 @@ import { AgentValidationToast } from './AgentValidationToast';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ExperienceAgentSkeleton } from './ExperienceAgentSkeleton';
 import { AgentComposer, type AgentComposerFile } from './agent/AgentComposer';
+import type { AgentMessageAttachment } from '../model/agentAttachments';
 import { AgentErrorState } from './agent/AgentErrorState';
 import { AgentPromptCards } from './agent/AgentPromptCards';
 
@@ -23,7 +24,8 @@ type Props = {
   onAttachmentChange?: (file: File | null) => void;
   /** v.3A 다중 첨부 props (최대 5개, uploading/error 상태 포함) */
   attachments?: readonly AgentComposerFile[];
-  onAttachmentsChange?: (files: AgentComposerFile[]) => void;
+  onAttachmentsChange?: (files: AgentComposerFile[]) => void | string;
+  onReattach?: (file: AgentMessageAttachment) => string;
   onSend?: (
     text: string,
     file: File | null,
@@ -66,6 +68,7 @@ export function ExperienceAgentMain({
   onAttachmentChange,
   attachments: controlledAttachments,
   onAttachmentsChange,
+  onReattach,
   onSend,
   onSendFiles,
   onStop,
@@ -115,7 +118,8 @@ export function ExperienceAgentMain({
   const handleAddFiles = (files: File[]) => {
     if (onAttachmentsChange) {
       const next = [...resolvedAttachments, ...files.map(toComposerFile)];
-      onAttachmentsChange(next);
+      const message = onAttachmentsChange(next);
+      if (message) showNotice(message);
       return;
     }
     if (onAttachmentChange && files[0]) {
@@ -132,7 +136,10 @@ export function ExperienceAgentMain({
   };
 
   const clearAttachments = () => {
-    if (onAttachmentsChange) onAttachmentsChange([]);
+    if (onAttachmentsChange)
+      onAttachmentsChange(
+        resolvedAttachments.filter((file) => file.status === 'error'),
+      );
     else onAttachmentChange?.(null);
   };
 
@@ -169,7 +176,8 @@ export function ExperienceAgentMain({
     !isWorking &&
     !submitting &&
     !hasUploading &&
-    (input.trim() || resolvedAttachments.length > 0),
+    (input.trim() ||
+      resolvedAttachments.some((file) => file.status !== 'error')),
   );
 
   const send = async () => {
@@ -232,6 +240,15 @@ export function ExperienceAgentMain({
         <ExperienceAgentConversation
           {...conversation}
           onActionError={showNotice}
+          onReattach={
+            onReattach && !submitting
+              ? (file) => {
+                  const message = onReattach(file);
+                  if (message) showNotice(message);
+                  else textarea.current?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
         />
       ) : (
         <div

@@ -85,7 +85,7 @@ export async function streamExperienceAgentChat(
   form.append(
     'request',
     JSON.stringify({
-      user_message: options.text,
+      ...(options.text.trim() && { user_message: options.text }),
       context_experience_id: options.contextExperienceId,
       view: options.view,
       request_id: options.requestId,

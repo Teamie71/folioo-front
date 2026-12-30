@@ -17,6 +17,10 @@ import {
   type AgentPanelMode,
 } from '@/features/experience/list/constants';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
+import {
+  useAgentAttachments,
+  type AgentAttachmentControls,
+} from '@/features/experience/list/hooks/useAgentAttachments';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import type { Experience } from '@/features/experience/list/types';
 import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
@@ -37,7 +41,6 @@ import {
   AgentStatusIndicator,
   agentStatusLabel,
 } from '@/features/experience/list/components/AgentStatusIndicator';
-import type { AgentComposerFile } from './agent/AgentComposer';
 import { AgentErrorState } from './agent/AgentErrorState';
 
 const PANEL_MIN_WIDTH = 400;
@@ -83,7 +86,6 @@ function ConnectedAgent({
   input,
   onInputChange,
   attachments,
-  onAttachmentsChange,
 }: {
   experienceId: string;
   visible: boolean;
@@ -91,8 +93,7 @@ function ConnectedAgent({
   conversationOverride?: AgentConversation;
   input: string;
   onInputChange: (value: string) => void;
-  attachments: readonly AgentComposerFile[];
-  onAttachmentsChange: (files: AgentComposerFile[]) => void;
+  attachments: AgentAttachmentControls;
 }) {
   const agent = useExperienceAgent(experienceId, view);
   const status = useAgentStatusStore(
@@ -142,9 +143,7 @@ function ConnectedAgent({
       conversation={conversationOverride ?? agent.conversation}
       input={input}
       onInputChange={onInputChange}
-      attachments={attachments}
-      onAttachmentsChange={onAttachmentsChange}
-      onSend={agent.send}
+      {...attachments.composerProps(agent.send)}
       onStop={agent.stop}
       ready={agent.ready}
       historyLoading={
@@ -265,9 +264,7 @@ export function ExperienceListAgentPanel({
       : undefined;
   const showInitialSkeleton = !sessionRestoreAttempted || isContentLoading;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [attachments, setAttachments] = useState<
-    Record<string, AgentComposerFile[]>
-  >({});
+  const attachments = useAgentAttachments(experience?.id);
   const [panelWidth, setPanelWidth] = useState(PANEL_MIN_WIDTH);
   const reduceMotion = useReducedMotion();
   const [isResizing, setIsResizing] = useState(false);
@@ -486,13 +483,7 @@ export function ExperienceListAgentPanel({
                   onInputChange={(value) =>
                     setDrafts((prev) => ({ ...prev, [experience.id]: value }))
                   }
-                  attachments={attachments[experience.id] ?? []}
-                  onAttachmentsChange={(files) =>
-                    setAttachments((prev) => ({
-                      ...prev,
-                      [experience.id]: files,
-                    }))
-                  }
+                  attachments={attachments}
                 />
               )}
             </motion.div>

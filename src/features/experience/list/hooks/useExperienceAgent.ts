@@ -37,10 +37,12 @@ import {
 } from '@/features/experience/list/api/experienceAgentTurn';
 import type { AgentConversation } from '@/features/experience/list/components/ExperienceAgentConversation';
 import {
+  getRetryAttachmentIds,
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
   type LiveAgentTurns,
 } from '@/features/experience/list/model/agentMessages';
+import type { ReadyAgentAttachment } from '@/features/experience/list/model/agentAttachments';
 import {
   isAgentSelectionOpen,
   validCandidateIds,
@@ -66,7 +68,11 @@ type AgentScope = {
 };
 
 type TurnInput =
-  | { text: string; onAccepted: () => void }
+  | {
+      text: string;
+      attachments: readonly ReadyAgentAttachment[];
+      onAccepted: () => void;
+    }
   | { requestId: string; attachmentIds: string[] }
   | { selection: SelectionRequiredEvent; candidateIds: string[] };
 
@@ -518,17 +524,15 @@ export function useExperienceAgent(
       if (submittedSelection) setSelectionIssue(undefined);
 
       try {
-        if (!submittedSelection) {
+        if (!('selection' in input)) {
+          const attachmentIds =
+            'text' in input
+              ? input.attachments.map((file) => file.attachmentId)
+              : input.attachmentIds;
           const ticketInput = {
             block_id: blockId,
-            ...('requestId' in input
-              ? {
-                  request_id: input.requestId,
-                  ...(input.attachmentIds.length
-                    ? { attachment_ids: input.attachmentIds }
-                    : {}),
-                }
-              : {}),
+            ...('requestId' in input && { request_id: input.requestId }),
+            ...(attachmentIds.length && { attachment_ids: attachmentIds }),
           };
           const response = await experienceMapAiControllerIssueTicket(
             ticketInput,
@@ -564,7 +568,11 @@ export function useExperienceAgent(
           if ('text' in input) {
             setLiveTurns((current) => ({
               ...current,
-              [id]: { text: input.text, answers: [] },
+              [id]: {
+                text: input.text,
+                answers: [],
+                attachments: input.attachments,
+              },
             }));
             input.onAccepted();
           } else if ('requestId' in input) {
@@ -578,7 +586,11 @@ export function useExperienceAgent(
             );
             setLiveTurns((current) => ({
               ...current,
-              [id]: { text: current[id]?.text, answers: [] },
+              [id]: {
+                text: current[id]?.text,
+                attachments: current[id]?.attachments,
+                answers: [],
+              },
             }));
           }
         };
@@ -587,6 +599,7 @@ export function useExperienceAgent(
           const previousExecution = turn.execution;
           const previousCommit = turn.commit;
           const previousSelection = turn.selection;
+          const previousFailures = turn.failedAttachmentIds;
           consumeAgentTurnEvent(turn, id, event, setWorkingText, (answer) => {
             setLiveTurns((current) => ({
               ...current,
@@ -607,6 +620,17 @@ export function useExperienceAgent(
             canDisplaySelection(scope, blockId, turn.selection)
           )
             setTurnSelection(scope, turn.selection);
+          const failedAttachmentIds = turn.failedAttachmentIds;
+          if (failedAttachmentIds && failedAttachmentIds !== previousFailures) {
+            setLiveTurns((current) => ({
+              ...current,
+              [id]: {
+                ...current[id],
+                answers: current[id]?.answers ?? [],
+                failedAttachmentIds,
+              },
+            }));
+          }
           if (turn.commit && turn.commit !== previousCommit)
             void refreshCommittedMap(scope, turn.commit, signal);
         };
@@ -761,10 +785,13 @@ export function useExperienceAgent(
   );
 
   const send = useCallback(
-    async (text: string, file: File | null, onAccepted: () => void) => {
-      if (file) throw new Error('첨부파일을 제거한 뒤 텍스트만 전송해 주세요.');
-      if (!text.trim() || workingRequestId) return;
-      await runTurn({ text, onAccepted });
+    async (
+      text: string,
+      attachments: readonly ReadyAgentAttachment[],
+      onAccepted: () => void,
+    ) => {
+      if ((!text.trim() && !attachments.length) || workingRequestId) return;
+      await runTurn({ text, attachments, onAccepted });
     },
     [runTurn, workingRequestId],
   );
@@ -861,11 +888,10 @@ export function useExperienceAgent(
           onRetry: () =>
             runTurn({
               requestId: failure.requestId,
-              attachmentIds: (
-                items.find((item) => item.request_id === failure.requestId)
-                  ?.attachments ?? []
-              ).flatMap((file) =>
-                file.attachment_id ? [file.attachment_id] : [],
+              attachmentIds: getRetryAttachmentIds(
+                failure.requestId,
+                items,
+                liveTurns,
               ),
             }),
         }),

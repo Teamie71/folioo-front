@@ -1,12 +1,58 @@
 import type { MessageItem, SelectionResult } from '@/api/ai/models';
 import type { AgentChatMessage } from '../components/ExperienceAgentConversation';
+import type {
+  AgentMessageAttachment,
+  ReadyAgentAttachment,
+} from './agentAttachments';
 
 export type LiveAgentTurn = {
   text?: string;
   answers: readonly string[];
   selectionResult?: SelectionResult;
+  attachments?: readonly ReadyAgentAttachment[];
+  failedAttachmentIds?: readonly string[];
 };
 export type LiveAgentTurns = Record<string, LiveAgentTurn>;
+
+function attachmentsForTurn(
+  item?: MessageItem,
+  live?: LiveAgentTurn,
+): AgentMessageAttachment[] {
+  const stored = item?.attachments ?? [];
+  const failed = new Set(live?.failedAttachmentIds);
+  if (live?.attachments?.length) {
+    const failedInHistory = new Set(
+      stored.filter((file) => file.failed).map((file) => file.attachment_id),
+    );
+    return live.attachments.map((file) => ({
+      ...file,
+      failed:
+        failed.has(file.attachmentId) || failedInHistory.has(file.attachmentId),
+    }));
+  }
+  return stored.map((file) => ({
+    name: file.filename,
+    size:
+      'size_bytes' in file && typeof file.size_bytes === 'number'
+        ? file.size_bytes
+        : undefined,
+    attachmentId: file.attachment_id ?? undefined,
+    failed:
+      file.failed ||
+      (file.attachment_id ? failed.has(file.attachment_id) : false),
+  }));
+}
+
+export function getRetryAttachmentIds(
+  requestId: string,
+  items: readonly MessageItem[],
+  turns: LiveAgentTurns,
+) {
+  const item = items.find((entry) => entry.request_id === requestId);
+  return attachmentsForTurn(item, turns[requestId]).flatMap((file) =>
+    file.attachmentId ? [file.attachmentId] : [],
+  );
+}
 
 function messagesForTurn(
   requestId: string,
@@ -15,15 +61,15 @@ function messagesForTurn(
 ) {
   const messages: AgentChatMessage[] = [];
   const text = item?.user_message || live?.text;
-  const attachment = item?.attachments?.[0];
-  if (text || attachment) {
+  const attachments = attachmentsForTurn(item, live);
+  if (text || attachments.length) {
     messages.push({
       id: `${requestId}:user`,
       role: 'user',
       content: text ?? '',
       source: item?.channel === 'KAKAO' ? 'kakao' : undefined,
-      attachment: attachment ? { name: attachment.filename } : undefined,
       selectionResult: live?.selectionResult ?? item?.selection ?? undefined,
+      ...(attachments.length && { attachments }),
     });
   }
 
@@ -64,12 +110,21 @@ export function keepUnconfirmedAgentTurns(
   return Object.fromEntries(
     Object.entries(turns).filter(([id, turn]) => {
       const saved = history.get(id);
+      const savedAttachments = new Map(
+        saved?.attachments?.map((file) => [file.attachment_id, file]),
+      );
       return (
         !saved ||
         (Boolean(turn.text) && !saved.user_message) ||
         (turn.selectionResult !== undefined &&
           saved.selection?.selection_id !==
             turn.selectionResult.selection_id) ||
+        turn.attachments?.some(
+          (file) => !savedAttachments.has(file.attachmentId),
+        ) ||
+        turn.failedAttachmentIds?.some(
+          (fileId) => !savedAttachments.get(fileId)?.failed,
+        ) ||
         (saved.status !== 'failed' &&
           (saved.ai_responses?.length ?? 0) < turn.answers.length)
       );
