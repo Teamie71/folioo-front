@@ -167,7 +167,7 @@ export function readAgentSelection(
 }
 
 export type StreamedAgentTurn = {
-  started?: boolean;
+  execution?: 'started' | 'running';
   status?: RequestStateResponse['status'];
   commit?: ConfirmedCommit;
   error?: ExperienceAgentError;
@@ -184,17 +184,20 @@ export function consumeAgentTurnEvent(
   const event = asRecord(data);
   switch (event?.type) {
     case 'processing_started':
-      if (event.request_id === requestId) turn.started = true;
+      // 시작 이벤트 직후에는 AI가 아직 중지할 요청을 찾지 못할 수 있다.
+      if (event.request_id === requestId) turn.execution ??= 'started';
       break;
     case 'experience_selection_required':
       turn.selection = readAgentSelection(event, requestId) ?? turn.selection;
       break;
     case 'node_status':
-      if (
-        event.status === 'running' &&
-        typeof event.phrase === 'string' &&
-        event.phrase.trim()
-      )
+      if (event.status !== 'running') break;
+      // node_status에는 일반적으로 요청 ID가 없어 같은 스트림의 시작 이벤트와 연결한다.
+      if (event.request_id !== undefined && event.request_id !== requestId)
+        break;
+      if (turn.execution === 'started' && typeof event.node === 'string')
+        turn.execution = 'running';
+      if (typeof event.phrase === 'string' && event.phrase.trim())
         onProgress(event.phrase.trim());
       break;
     case 'message_complete': {

@@ -110,7 +110,9 @@ export function useExperienceAgent(
     cachedHistory !== undefined,
   );
   const [workingRequestId, setWorkingRequestId] = useState<string | null>(null);
-  const [startedRequestId, setStartedRequestId] = useState<string | null>(null);
+  const [stoppableRequestId, setStoppableRequestId] = useState<string | null>(
+    null,
+  );
   const [workingText, setWorkingText] = useState<string>();
   const [activeSelection, setActiveSelection] =
     useState<SelectionRequiredEvent | null>(null);
@@ -146,6 +148,7 @@ export function useExperienceAgent(
       if (scope.selection)
         scope.retiredSelections.add(scope.selection.selection_id);
       scope.selection = selection;
+      if (selection) setStoppableRequestId(selection.request_id);
       setActiveSelection(selection);
       setSelectionIssue(undefined);
     },
@@ -159,7 +162,7 @@ export function useExperienceAgent(
       setTurnSelection(scope, null);
       scope.retiredSelections.clear();
       setWorkingRequestId(null);
-      setStartedRequestId(null);
+      setStoppableRequestId(null);
       setWorkingText(undefined);
       setStopping(false);
     },
@@ -261,7 +264,7 @@ export function useExperienceAgent(
             state.request_id === requestId &&
             scope.requestId === requestId
           ) {
-            setStartedRequestId(requestId);
+            setStoppableRequestId(requestId);
           }
           onFound(state);
         },
@@ -350,7 +353,7 @@ export function useExperienceAgent(
     setError(null);
     setFailure(undefined);
     setWorkingRequestId(null);
-    setStartedRequestId(null);
+    setStoppableRequestId(null);
     setWorkingText(undefined);
     setActiveSelection(null);
     setSelectionIssue(undefined);
@@ -414,7 +417,7 @@ export function useExperienceAgent(
         if (state.status === 'running') {
           setWorkingRequestId(requestId);
           if (state.active_request_id === requestId)
-            setStartedRequestId(requestId);
+            setStoppableRequestId(requestId);
           if (local?.requestId !== requestId || local.kind !== 'working')
             useAgentStatusStore.getState().start(blockId, requestId);
           const selection = readAgentSelection(state.selection, requestId);
@@ -545,7 +548,7 @@ export function useExperienceAgent(
           scope.requestId = requestId;
           store.start(blockId, requestId);
           store.release(blockId);
-          setStartedRequestId(null);
+          setStoppableRequestId(null);
           setWorkingRequestId(requestId);
           setWorkingText(undefined);
           setNotice(undefined);
@@ -581,7 +584,7 @@ export function useExperienceAgent(
         };
         const onEvent = (event: StreamEvent) => {
           if (signal.aborted) return;
-          const wasStarted = turn.started;
+          const previousExecution = turn.execution;
           const previousCommit = turn.commit;
           const previousSelection = turn.selection;
           consumeAgentTurnEvent(turn, id, event, setWorkingText, (answer) => {
@@ -593,8 +596,12 @@ export function useExperienceAgent(
               },
             }));
           });
-          if (turn.started && !wasStarted && scope.requestId === id)
-            setStartedRequestId(id);
+          if (
+            turn.execution === 'running' &&
+            previousExecution !== 'running' &&
+            scope.requestId === id
+          )
+            setStoppableRequestId(id);
           if (
             turn.selection !== previousSelection &&
             canDisplaySelection(scope, blockId, turn.selection)
@@ -766,7 +773,7 @@ export function useExperienceAgent(
     const scope = scopeRef.current;
     if (
       !scope?.requestId ||
-      scope.requestId !== startedRequestId ||
+      scope.requestId !== stoppableRequestId ||
       scope.stopRequested ||
       scope.cancelController
     )
@@ -802,7 +809,7 @@ export function useExperienceAgent(
       if (scope.cancelController === controller)
         scope.cancelController = undefined;
     }
-  }, [resumeRequest, setTurnSelection, startedRequestId]);
+  }, [resumeRequest, setTurnSelection, stoppableRequestId]);
 
   const submitSelection = useCallback(
     async (selectionId: string, ids: readonly string[]) => {
@@ -870,7 +877,7 @@ export function useExperienceAgent(
     conversation,
     send,
     stop:
-      startedRequestId !== null && startedRequestId === workingRequestId
+      stoppableRequestId !== null && stoppableRequestId === workingRequestId
         ? stop
         : undefined,
     ready,
