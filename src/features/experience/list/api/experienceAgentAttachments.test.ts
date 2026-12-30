@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
+import type { AttachmentResDTO, AttachmentUploadResDTO } from '@/api/models';
 import { customInstance } from '@/lib/axios';
 import {
   AGENT_MAX_FILE_SIZE_BYTES,
@@ -27,13 +28,16 @@ const grant = {
   },
   upload_url_expires_at: '2099-12-28T10:00:00Z',
   complete_deadline: '2099-12-28T10:10:00Z',
-};
+} satisfies AttachmentUploadResDTO;
 const ready = {
   attachment_id: attachmentId,
   filename: file.name,
+  content_type: 'text/markdown',
   status: 'READY',
   size_bytes: file.size,
-};
+  created_at: '2026-12-28T10:00:00Z',
+  expires_at: null,
+} satisfies AttachmentResDTO;
 const ok = (result: unknown) => ({ isSuccess: true, result });
 
 afterEach(() => {
@@ -57,6 +61,7 @@ describe('agent attachment uploads', () => {
       {
         url: '/attachments',
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         data: {
           filename: 'note.md',
           content_type: 'text/markdown',
@@ -74,6 +79,57 @@ describe('agent attachment uploads', () => {
       signal,
     });
   });
+
+  it.each([
+    { 'Content-Type': 123 },
+    { Authorization: 'unexpected' },
+    { cookie: 'unexpected' },
+  ])(
+    'rejects invalid signed headers before sending the file: %o',
+    async (headers) => {
+      api.mockResolvedValueOnce(ok({ ...grant, headers }));
+      const put = vi.fn();
+      vi.stubGlobal('fetch', put);
+
+      await expect(
+        uploadAgentAttachment(file, new AbortController().signal),
+      ).rejects.toThrow('유효한 업로드 정보를 받지 못했어요.');
+      expect(put).not.toHaveBeenCalled();
+      expect(api).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('preserves the BE message when issuing an upload fails', async () => {
+    const reason = '파일은 100MB 이하만 올릴 수 있습니다.';
+    api.mockResolvedValueOnce({
+      isSuccess: false,
+      error: { errorCode: 'ATTACHMENT4002', reason },
+    });
+    const put = vi.fn();
+    vi.stubGlobal('fetch', put);
+
+    await expect(
+      uploadAgentAttachment(file, new AbortController().signal),
+    ).rejects.toMatchObject({ message: reason, pending: undefined });
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it.each([{ status: 'PENDING' }, { attachment_id: 'different-id' }])(
+    'rejects a completion that does not confirm the uploaded file: %o',
+    async (override) => {
+      api.mockResolvedValueOnce(ok({ ...ready, ...override }));
+      const pending = {
+        attachmentId,
+        completeDeadline: grant.complete_deadline,
+      };
+      await expect(
+        uploadAgentAttachment(file, new AbortController().signal, pending),
+      ).rejects.toMatchObject({
+        message: '파일의 업로드가 완료되지 않았어요.',
+        pending: undefined,
+      });
+    },
+  );
 
   it.each(['lost response', 'precondition failed'])(
     'confirms READY after %s',

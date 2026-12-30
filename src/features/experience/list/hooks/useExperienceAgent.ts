@@ -6,6 +6,7 @@ import {
   experienceMapAiControllerIssueTicket,
   experienceMapAiControllerRevert,
 } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import type { IssueTicketReqDTO } from '@/api/models';
 import { cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost } from '@/api/ai/endpoints/experience-map/experience-map';
 import type {
   MessageItem,
@@ -529,7 +530,7 @@ export function useExperienceAgent(
             'text' in input
               ? input.attachments.map((file) => file.attachmentId)
               : input.attachmentIds;
-          const ticketInput = {
+          const ticketInput: IssueTicketReqDTO = {
             block_id: blockId,
             ...('requestId' in input && { request_id: input.requestId }),
             ...(attachmentIds.length && { attachment_ids: attachmentIds }),

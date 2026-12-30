@@ -1,32 +1,14 @@
-import { customInstance } from '@/lib/axios';
+import {
+  attachmentControllerCompleteUpload,
+  attachmentControllerIssueUpload,
+} from '@/api/endpoints/attachment/attachment';
+import type { AttachmentUploadResDTO } from '@/api/models';
 import {
   getAgentFileType,
   type PendingAgentUpload,
   type ReadyAgentAttachment,
 } from '../model/agentAttachments';
 import { agentHttpError, normalizeAgentError } from './experienceAgentError';
-
-type AttachmentResponse<T> = {
-  isSuccess: boolean;
-  result?: T;
-  error?: unknown;
-};
-
-type UploadGrant = {
-  attachment_id: string;
-  upload_url: string;
-  method: 'PUT';
-  headers: Record<string, string>;
-  upload_url_expires_at: string;
-  complete_deadline: string;
-};
-
-type CompletedAttachment = {
-  attachment_id: string;
-  filename: string;
-  size_bytes: number;
-  status: 'PENDING' | 'READY' | 'DELETE_PENDING' | 'DELETED';
-};
 
 export class AgentAttachmentUploadError extends Error {
   constructor(
@@ -38,10 +20,19 @@ export class AgentAttachmentUploadError extends Error {
   }
 }
 
-function resultOf<T>(response: AttachmentResponse<T>) {
-  if (!response.isSuccess || !response.result)
-    throw agentHttpError(200, response);
-  return response.result;
+// Swagger의 헤더 값은 unknown이므로 GCS에 보낼 수 있는 문자열만 허용한다.
+function isUploadHeaders(
+  headers: AttachmentUploadResDTO['headers'],
+): headers is Record<string, string> {
+  return (
+    headers !== null &&
+    typeof headers === 'object' &&
+    !Array.isArray(headers) &&
+    Object.entries(headers).every(
+      ([name, value]) =>
+        typeof value === 'string' && !/^(authorization|cookie)$/i.test(name),
+    )
+  );
 }
 
 function isExpired(deadline: string) {
@@ -58,14 +49,15 @@ async function completeAgentUpload(
     );
   }
   try {
-    const result = resultOf(
-      await customInstance<AttachmentResponse<CompletedAttachment>>({
-        url: `/attachments/${encodeURIComponent(pending.attachmentId)}/complete`,
-        method: 'POST',
-        signal,
-      }),
+    const response = await attachmentControllerCompleteUpload(
+      encodeURIComponent(pending.attachmentId),
+      undefined,
+      signal,
     );
     signal.throwIfAborted();
+    if (!response.isSuccess || !response.result)
+      throw agentHttpError(200, response);
+    const { result } = response;
     if (
       result.attachment_id !== pending.attachmentId ||
       result.status !== 'READY'
@@ -108,20 +100,20 @@ export async function uploadAgentAttachment(
   const contentType = getAgentFileType(file.name);
   if (!contentType)
     throw new AgentAttachmentUploadError('첨부할 수 없는 파일 형식이에요.');
-  let grant: UploadGrant;
+  let grant: AttachmentUploadResDTO;
   try {
-    grant = resultOf(
-      await customInstance<AttachmentResponse<UploadGrant>>({
-        url: '/attachments',
-        method: 'POST',
-        data: {
-          filename: file.name,
-          content_type: contentType,
-          size_bytes: file.size,
-        },
-        signal,
-      }),
+    const response = await attachmentControllerIssueUpload(
+      {
+        filename: file.name,
+        content_type: contentType,
+        size_bytes: file.size,
+      },
+      undefined,
+      signal,
     );
+    if (!response.isSuccess || !response.result)
+      throw agentHttpError(200, response);
+    grant = response.result;
   } catch (cause) {
     signal.throwIfAborted();
     throw new AgentAttachmentUploadError(normalizeAgentError(cause).message);
@@ -131,7 +123,7 @@ export async function uploadAgentAttachment(
     grant.method !== 'PUT' ||
     !grant.upload_url ||
     !grant.attachment_id ||
-    !grant.headers
+    !isUploadHeaders(grant.headers)
   ) {
     throw new AgentAttachmentUploadError(
       '유효한 업로드 정보를 받지 못했어요. 다시 시도해 주세요.',
