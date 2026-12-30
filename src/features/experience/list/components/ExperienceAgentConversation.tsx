@@ -77,6 +77,23 @@ export type AgentConversation = {
   };
 };
 
+function getSelectionDescription({
+  selection,
+  issue,
+}: NonNullable<AgentConversation['activeSelection']>) {
+  const relatedIds = new Set(issue?.candidateIds);
+  const summaries = selection.candidates
+    .filter(({ candidate_id }) => relatedIds.has(candidate_id))
+    .map(({ summary }) => summary)
+    .join(', ');
+
+  return (
+    [issue?.message, summaries, ...(selection.notices ?? [])]
+      .filter(Boolean)
+      .join(' ') || undefined
+  );
+}
+
 function AgentFailure({
   failure,
   onActionError,
@@ -184,7 +201,6 @@ export function ExperienceAgentConversation({
                 return {
                   ...file,
                   status: 'error' as const,
-                  statusText: '파일 분석 실패',
                   onRetry:
                     attachmentId && onReattach
                       ? () =>
@@ -244,21 +260,11 @@ export function ExperienceAgentConversation({
             key={`${activeSelection.selection.request_id}:${activeSelection.selection.selection_id}`}
             selectionCard={{
               title: `여러 개의 경험을 찾았어요.\n어떤 경험을 ${activeSelection.selection.activity_name}에 정리할까요?`,
-              description:
-                [
-                  activeSelection.issue?.message,
-                  ...(activeSelection.selection.notices ?? []),
-                ]
-                  .filter(Boolean)
-                  .join(' ') || undefined,
+              description: getSelectionDescription(activeSelection),
               options: activeSelection.selection.candidates.map(
                 ({ candidate_id, summary }) => ({
                   id: candidate_id,
-                  label: activeSelection.issue?.candidateIds?.includes(
-                    candidate_id,
-                  )
-                    ? `${summary} · 함께 선택해 주세요`
-                    : summary,
+                  label: summary,
                 }),
               ),
               disabled: stopping,
