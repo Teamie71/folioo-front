@@ -10,7 +10,15 @@ import type { CommitItemReqDTO } from './commitItemReqDTO';
 export interface CommitReqDTO {
   user_id: string;
   request_id: string;
+  /** 읽은 전체 맵 버전. base_activity_version이 없는 예전 형식 요청에서만 검사한다. */
   base_map_version: number;
+  /** 할당된 활동 ID. base_activity_version과 함께 보낸다. */
+  activity_id?: string;
+  /**
+   * 읽은 활동 버전. 보내면 이 값만 현재 활동 버전과 비교하고(다르면 409 EXPERIENCE_MAP4093), 전체 맵 버전 차이로는 거절하지 않는다.
+   * @minimum 1
+   */
+  base_activity_version?: number;
   /** @minItems 1 */
   items: CommitItemReqDTO[];
 }

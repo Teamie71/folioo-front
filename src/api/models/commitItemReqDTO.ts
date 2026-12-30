@@ -10,13 +10,18 @@ import type { CommitItemReqDTOAfterId } from './commitItemReqDTOAfterId';
 import type { CommitItemReqDTOContent } from './commitItemReqDTOContent';
 import type { CommitItemReqDTOParentId } from './commitItemReqDTOParentId';
 import type { CommitItemReqDTOParentItemId } from './commitItemReqDTOParentItemId';
+import type { CommitItemReqDTOPlacement } from './commitItemReqDTOPlacement';
 import type { CommitItemReqDTOSectionKind } from './commitItemReqDTOSectionKind';
 import type { CommitItemReqDTOSlotId } from './commitItemReqDTOSlotId';
+import type { ExplicitRequestReqDTO } from './explicitRequestReqDTO';
 
 export interface CommitItemReqDTO {
   item_id: string;
   action: CommitItemReqDTOAction;
-  /** @nullable */
+  /**
+   * add: 새 블록의 부모. move: 도착 부모(같은 활동 안).
+   * @nullable
+   */
   parent_id?: CommitItemReqDTOParentId;
   /**
    * 같은 요청에서 앞서 정의한 add item을 부모로 쓸 때. 부모가 자식보다 먼저 나와야 한다.
@@ -28,15 +33,20 @@ export interface CommitItemReqDTO {
   /** @nullable */
   slot_id?: CommitItemReqDTOSlotId;
   /**
+   * 블록 내용 또는 이름. 활동명은 20자, 사용자 카테고리·내용 블록은 500자 이내. 3단계에 section_kind 없이 add하면 이 값을 이름으로 사용자 카테고리를 만든다.
    * @maxLength 500
    * @nullable
    */
   content?: CommitItemReqDTOContent;
+  /** add·move 위치. 생략하면 after_id가 있을 때 after, 없으면 last(맨 끝). */
+  placement?: CommitItemReqDTOPlacement;
   /**
-   * 같은 부모의 형제. null이면 끝
+   * placement=after일 때 기준 형제. 같은 도착 부모의 자식이어야 한다.
    * @nullable
    */
   after_id?: CommitItemReqDTOAfterId;
-  /** update/delete 시 필수. delete는 CONTENT(4·5단계) 블록만 가능하고 하위 블록도 함께 삭제된다. */
+  /** 활동명 변경·이동에는 필수. 삭제는 base_activity_version을 보내는 새 형식 요청에서 필수. */
+  explicit_request?: ExplicitRequestReqDTO;
+  /** update·delete·move 시 필수. delete·move는 3~5단계 CONTENT만 가능하고 하위 블록도 함께 처리된다. 기본 카테고리(SECTION_*)는 이름 변경·삭제·이동할 수 없다. */
   target_id?: string;
 }

@@ -7,6 +7,9 @@
  */
 
 export interface RevertResDTO {
+  activity_id: string;
+  /** 되돌린 뒤 활동 버전 */
+  activity_version: number;
   map_version: number;
   reverted_request_id: string;
 }

@@ -9,10 +9,17 @@ import type { ExperienceMetaResDTOSourceType } from './experienceMetaResDTOSourc
 import type { ExperienceMetaResDTOStatus } from './experienceMetaResDTOStatus';
 
 export interface ExperienceMetaResDTO {
+  /** 활동 버전 (bigint라 문자열). 활동명·내용·블록 구조·순서가 바뀔 때마다 1 오른다. 그룹 편집과 활동의 그룹 이동은 올리지 않는다. */
+  activityVersion: string;
   /** @nullable */
   contributionRate?: number | null;
   sourceType: ExperienceMetaResDTOSourceType;
   status: ExperienceMetaResDTOStatus;
   /** @nullable */
   experienceId?: number | null;
+  /**
+   * 이 활동에서 지금 되돌릴 수 있는 AI 작업의 request_id. 활동의 최신 AI 작업이 아니거나, 24시간이 지났거나, 이후 이 활동이 바뀌었으면 null. 다른 활동의 변경과는 무관하다.
+   * @nullable
+   */
+  revertibleRequestId: string | null;
 }

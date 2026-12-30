@@ -5,10 +5,7 @@
  * API document of Folioo Development
  * OpenAPI spec version: 1.0.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -21,7 +18,7 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
@@ -35,613 +32,831 @@ import type {
   ExternalPortfolioControllerGetSelectedPortfoliosParams,
   ExternalPortfolioControllerUpdateExternalPortfolio200,
   PortfolioControllerGetPortfolio200,
-  PortfolioControllerGetPortfolios200,
-  PortfolioControllerUpdatePortfolio200,
   UpdatePortfolioBlockReqDTO,
-  UpdatePortfolioReqDTO
 } from '../../models';
 
 import { customInstance } from '../../../lib/axios';
 
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
-
-/**
- * 사용자의 생성 완료된 포트폴리오 목록을 조회합니다. 경험 정리가 완료되어 포트폴리오가 생성된 항목만 반환됩니다.
- * @summary 포트폴리오 목록 조회
- */
-export const portfolioControllerGetPortfolios = (
-    
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
-) => {
-      
-      
-      return customInstance<PortfolioControllerGetPortfolios200>(
-      {url: `/portfolios`, method: 'GET', signal
-    },
-      options);
-    }
-  
-
-
-
-export const getPortfolioControllerGetPortfoliosQueryKey = () => {
-    return [
-    `/portfolios`
-    ] as const;
-    }
-
-    
-export const getPortfolioControllerGetPortfoliosQueryOptions = <TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError = CommonResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getPortfolioControllerGetPortfoliosQueryKey();
-
-  
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>> = ({ signal }) => portfolioControllerGetPortfolios(requestOptions, signal);
-
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type PortfolioControllerGetPortfoliosQueryResult = NonNullable<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>>
-export type PortfolioControllerGetPortfoliosQueryError = CommonResponse
-
-
-export function usePortfolioControllerGetPortfolios<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError = CommonResponse>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>,
-          TError,
-          Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function usePortfolioControllerGetPortfolios<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>,
-          TError,
-          Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function usePortfolioControllerGetPortfolios<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary 포트폴리오 목록 조회
- */
-
-export function usePortfolioControllerGetPortfolios<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolios>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getPortfolioControllerGetPortfoliosQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return { ...query, queryKey: queryOptions.queryKey };
-}
-
-
-
 
 /**
  * 경험 정리가 완료된 포트폴리오를 조회합니다.
  * @summary 개별 포트폴리오 조회
  */
 export const portfolioControllerGetPortfolio = (
-    portfolioId: number,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  portfolioId: number,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<PortfolioControllerGetPortfolio200>(
-      {url: `/portfolios/${portfolioId}`, method: 'GET', signal
-    },
-      options);
-    }
-  
+  return customInstance<PortfolioControllerGetPortfolio200>(
+    { url: `/portfolios/${portfolioId}`, method: 'GET', signal },
+    options,
+  );
+};
 
-
-
-export const getPortfolioControllerGetPortfolioQueryKey = (portfolioId: number,) => {
-    return [
-    `/portfolios/${portfolioId}`
-    ] as const;
-    }
-
-    
-export const getPortfolioControllerGetPortfolioQueryOptions = <TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError = CommonResponse>(portfolioId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getPortfolioControllerGetPortfolioQueryKey = (
+  portfolioId: number,
 ) => {
+  return [`/portfolios/${portfolioId}`] as const;
+};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+export const getPortfolioControllerGetPortfolioQueryOptions = <
+  TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+  TError = CommonResponse,
+>(
+  portfolioId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getPortfolioControllerGetPortfolioQueryKey(portfolioId);
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPortfolioControllerGetPortfolioQueryKey(portfolioId);
 
-  
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>
+  > = ({ signal }) =>
+    portfolioControllerGetPortfolio(portfolioId, requestOptions, signal);
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>> = ({ signal }) => portfolioControllerGetPortfolio(portfolioId, requestOptions, signal);
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!portfolioId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-      
+export type PortfolioControllerGetPortfolioQueryResult = NonNullable<
+  Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>
+>;
+export type PortfolioControllerGetPortfolioQueryError = CommonResponse;
 
-      
-
-   return  { queryKey, queryFn, enabled: !!(portfolioId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type PortfolioControllerGetPortfolioQueryResult = NonNullable<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>>
-export type PortfolioControllerGetPortfolioQueryError = CommonResponse
-
-
-export function usePortfolioControllerGetPortfolio<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError = CommonResponse>(
- portfolioId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError, TData>> & Pick<
+export function usePortfolioControllerGetPortfolio<
+  TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+  TError = CommonResponse,
+>(
+  portfolioId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
           TError,
           Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function usePortfolioControllerGetPortfolio<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError = CommonResponse>(
- portfolioId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError, TData>> & Pick<
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePortfolioControllerGetPortfolio<
+  TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+  TError = CommonResponse,
+>(
+  portfolioId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
           TError,
           Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function usePortfolioControllerGetPortfolio<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError = CommonResponse>(
- portfolioId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePortfolioControllerGetPortfolio<
+  TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+  TError = CommonResponse,
+>(
+  portfolioId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary 개별 포트폴리오 조회
  */
 
-export function usePortfolioControllerGetPortfolio<TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError = CommonResponse>(
- portfolioId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function usePortfolioControllerGetPortfolio<
+  TData = Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+  TError = CommonResponse,
+>(
+  portfolioId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof portfolioControllerGetPortfolio>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPortfolioControllerGetPortfolioQueryOptions(
+    portfolioId,
+    options,
+  );
 
-  const queryOptions = getPortfolioControllerGetPortfolioQueryOptions(portfolioId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
-
-
-
 /**
- * 경험 정리가 완료된 포트폴리오의 기여도를 수정합니다.
- * @summary 개별 포트폴리오 수정 (기여도 수정)
- */
-export const portfolioControllerUpdatePortfolio = (
-    portfolioId: number,
-    updatePortfolioReqDTO: UpdatePortfolioReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
-) => {
-      
-      
-      return customInstance<PortfolioControllerUpdatePortfolio200>(
-      {url: `/portfolios/${portfolioId}`, method: 'PATCH',
-      headers: {'Content-Type': 'application/json', },
-      data: updatePortfolioReqDTO, signal
-    },
-      options);
-    }
-  
-
-
-export const getPortfolioControllerUpdatePortfolioMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof portfolioControllerUpdatePortfolio>>, TError,{portfolioId: number;data: UpdatePortfolioReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof portfolioControllerUpdatePortfolio>>, TError,{portfolioId: number;data: UpdatePortfolioReqDTO}, TContext> => {
-
-const mutationKey = ['portfolioControllerUpdatePortfolio'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-      
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof portfolioControllerUpdatePortfolio>>, {portfolioId: number;data: UpdatePortfolioReqDTO}> = (props) => {
-          const {portfolioId,data} = props ?? {};
-
-          return  portfolioControllerUpdatePortfolio(portfolioId,data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PortfolioControllerUpdatePortfolioMutationResult = NonNullable<Awaited<ReturnType<typeof portfolioControllerUpdatePortfolio>>>
-    export type PortfolioControllerUpdatePortfolioMutationBody = UpdatePortfolioReqDTO
-    export type PortfolioControllerUpdatePortfolioMutationError = CommonResponse
-
-    /**
- * @summary 개별 포트폴리오 수정 (기여도 수정)
- */
-export const usePortfolioControllerUpdatePortfolio = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof portfolioControllerUpdatePortfolio>>, TError,{portfolioId: number;data: UpdatePortfolioReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof portfolioControllerUpdatePortfolio>>,
-        TError,
-        {portfolioId: number;data: UpdatePortfolioReqDTO},
-        TContext
-      > => {
-      return useMutation(getPortfolioControllerUpdatePortfolioMutationOptions(options), queryClient);
-    }
-    /**
  * PDF를 AI 서버에 전달해 추출·구조화 작업을 비동기로 접수합니다. 결과는 서버 간 콜백 후 조회 API로 확인합니다.
  * @summary PDF 포트폴리오 추출 요청 위임
  */
 export const externalPortfolioControllerExtractPortfolios = (
-    externalPortfolioControllerExtractPortfoliosBody: ExternalPortfolioControllerExtractPortfoliosBody,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  externalPortfolioControllerExtractPortfoliosBody: ExternalPortfolioControllerExtractPortfoliosBody,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      const formData = new FormData();
-formData.append(`correctionId`, externalPortfolioControllerExtractPortfoliosBody.correctionId.toString())
-formData.append(`file`, externalPortfolioControllerExtractPortfoliosBody.file);
+  const formData = new FormData();
+  formData.append(
+    `correctionId`,
+    externalPortfolioControllerExtractPortfoliosBody.correctionId.toString(),
+  );
+  formData.append(
+    `file`,
+    externalPortfolioControllerExtractPortfoliosBody.file,
+  );
 
-      return customInstance<ExternalPortfolioControllerExtractPortfolios200>(
-      {url: `/external-portfolios/extract`, method: 'POST',
-       data: formData, signal
+  return customInstance<ExternalPortfolioControllerExtractPortfolios200>(
+    {
+      url: `/external-portfolios/extract`,
+      method: 'POST',
+      data: formData,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExternalPortfolioControllerExtractPortfoliosMutationOptions = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>,
+    TError,
+    { data: ExternalPortfolioControllerExtractPortfoliosBody },
+    TContext
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>,
+  TError,
+  { data: ExternalPortfolioControllerExtractPortfoliosBody },
+  TContext
+> => {
+  const mutationKey = ['externalPortfolioControllerExtractPortfolios'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-export const getExternalPortfolioControllerExtractPortfoliosMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>, TError,{data: ExternalPortfolioControllerExtractPortfoliosBody}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>, TError,{data: ExternalPortfolioControllerExtractPortfoliosBody}, TContext> => {
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>,
+    { data: ExternalPortfolioControllerExtractPortfoliosBody }
+  > = (props) => {
+    const { data } = props ?? {};
 
-const mutationKey = ['externalPortfolioControllerExtractPortfolios'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+    return externalPortfolioControllerExtractPortfolios(data, requestOptions);
+  };
 
-      
+  return { mutationFn, ...mutationOptions };
+};
 
+export type ExternalPortfolioControllerExtractPortfoliosMutationResult =
+  NonNullable<
+    Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>
+  >;
+export type ExternalPortfolioControllerExtractPortfoliosMutationBody =
+  ExternalPortfolioControllerExtractPortfoliosBody;
+export type ExternalPortfolioControllerExtractPortfoliosMutationError =
+  CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>, {data: ExternalPortfolioControllerExtractPortfoliosBody}> = (props) => {
-          const {data} = props ?? {};
-
-          return  externalPortfolioControllerExtractPortfolios(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExternalPortfolioControllerExtractPortfoliosMutationResult = NonNullable<Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>>
-    export type ExternalPortfolioControllerExtractPortfoliosMutationBody = ExternalPortfolioControllerExtractPortfoliosBody
-    export type ExternalPortfolioControllerExtractPortfoliosMutationError = CommonResponse
-
-    /**
+/**
  * @summary PDF 포트폴리오 추출 요청 위임
  */
-export const useExternalPortfolioControllerExtractPortfolios = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>, TError,{data: ExternalPortfolioControllerExtractPortfoliosBody}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>,
-        TError,
-        {data: ExternalPortfolioControllerExtractPortfoliosBody},
-        TContext
-      > => {
-      return useMutation(getExternalPortfolioControllerExtractPortfoliosMutationOptions(options), queryClient);
-    }
-    /**
- * 텍스트 정리 블록의 활동 블록을 추가합니다. 활동 블록은 최대 5개까지 존재 가능합니다.
+export const useExternalPortfolioControllerExtractPortfolios = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>,
+      TError,
+      { data: ExternalPortfolioControllerExtractPortfoliosBody },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof externalPortfolioControllerExtractPortfolios>>,
+  TError,
+  { data: ExternalPortfolioControllerExtractPortfoliosBody },
+  TContext
+> => {
+  return useMutation(
+    getExternalPortfolioControllerExtractPortfoliosMutationOptions(options),
+    queryClient,
+  );
+};
+/**
+ * 텍스트 정리 블록의 활동 블록을 추가합니다. 활동 블록은 최대 4개까지 존재 가능합니다.
  * @summary PDF 포트폴리오 활동 블록 추가
  */
 export const externalPortfolioControllerCreateExternalPortfolioBlock = (
-    createExternalPortfolioReqDTO: CreateExternalPortfolioReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  createExternalPortfolioReqDTO: CreateExternalPortfolioReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExternalPortfolioControllerCreateExternalPortfolioBlock200>(
-      {url: `/external-portfolios`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: createExternalPortfolioReqDTO, signal
+  return customInstance<ExternalPortfolioControllerCreateExternalPortfolioBlock200>(
+    {
+      url: `/external-portfolios`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createExternalPortfolioReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExternalPortfolioControllerCreateExternalPortfolioBlockMutationOptions =
+  <TError = CommonResponse, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<
+          typeof externalPortfolioControllerCreateExternalPortfolioBlock
+        >
+      >,
+      TError,
+      { data: CreateExternalPortfolioReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>
+    >,
+    TError,
+    { data: CreateExternalPortfolioReqDTO },
+    TContext
+  > => {
+    const mutationKey = [
+      'externalPortfolioControllerCreateExternalPortfolioBlock',
+    ];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        'mutationKey' in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
 
-export const getExternalPortfolioControllerCreateExternalPortfolioBlockMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>>, TError,{data: CreateExternalPortfolioReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>>, TError,{data: CreateExternalPortfolioReqDTO}, TContext> => {
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<
+          typeof externalPortfolioControllerCreateExternalPortfolioBlock
+        >
+      >,
+      { data: CreateExternalPortfolioReqDTO }
+    > = (props) => {
+      const { data } = props ?? {};
 
-const mutationKey = ['externalPortfolioControllerCreateExternalPortfolioBlock'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+      return externalPortfolioControllerCreateExternalPortfolioBlock(
+        data,
+        requestOptions,
+      );
+    };
 
-      
+    return { mutationFn, ...mutationOptions };
+  };
 
+export type ExternalPortfolioControllerCreateExternalPortfolioBlockMutationResult =
+  NonNullable<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>
+    >
+  >;
+export type ExternalPortfolioControllerCreateExternalPortfolioBlockMutationBody =
+  CreateExternalPortfolioReqDTO;
+export type ExternalPortfolioControllerCreateExternalPortfolioBlockMutationError =
+  CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>>, {data: CreateExternalPortfolioReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  externalPortfolioControllerCreateExternalPortfolioBlock(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExternalPortfolioControllerCreateExternalPortfolioBlockMutationResult = NonNullable<Awaited<ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>>>
-    export type ExternalPortfolioControllerCreateExternalPortfolioBlockMutationBody = CreateExternalPortfolioReqDTO
-    export type ExternalPortfolioControllerCreateExternalPortfolioBlockMutationError = CommonResponse
-
-    /**
+/**
  * @summary PDF 포트폴리오 활동 블록 추가
  */
-export const useExternalPortfolioControllerCreateExternalPortfolioBlock = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>>, TError,{data: CreateExternalPortfolioReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>>,
-        TError,
-        {data: CreateExternalPortfolioReqDTO},
-        TContext
-      > => {
-      return useMutation(getExternalPortfolioControllerCreateExternalPortfolioBlockMutationOptions(options), queryClient);
-    }
-    /**
+export const useExternalPortfolioControllerCreateExternalPortfolioBlock = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<
+          typeof externalPortfolioControllerCreateExternalPortfolioBlock
+        >
+      >,
+      TError,
+      { data: CreateExternalPortfolioReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<
+    ReturnType<typeof externalPortfolioControllerCreateExternalPortfolioBlock>
+  >,
+  TError,
+  { data: CreateExternalPortfolioReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExternalPortfolioControllerCreateExternalPortfolioBlockMutationOptions(
+      options,
+    ),
+    queryClient,
+  );
+};
+/**
  * AI가 구조화한 포트폴리오 정보를 조회합니다.
  * @summary PDF 포트폴리오 텍스트 정리 결과 조회
  */
 export const externalPortfolioControllerGetSelectedPortfolios = (
-    params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExternalPortfolioControllerGetSelectedPortfolios200>(
-      {url: `/external-portfolios`, method: 'GET',
-        params, signal
-    },
-      options);
-    }
-  
+  return customInstance<ExternalPortfolioControllerGetSelectedPortfolios200>(
+    { url: `/external-portfolios`, method: 'GET', params, signal },
+    options,
+  );
+};
 
-
-
-export const getExternalPortfolioControllerGetSelectedPortfoliosQueryKey = (params?: ExternalPortfolioControllerGetSelectedPortfoliosParams,) => {
-    return [
-    `/external-portfolios`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-    
-export const getExternalPortfolioControllerGetSelectedPortfoliosQueryOptions = <TData = Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError = CommonResponse>(params: ExternalPortfolioControllerGetSelectedPortfoliosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getExternalPortfolioControllerGetSelectedPortfoliosQueryKey = (
+  params?: ExternalPortfolioControllerGetSelectedPortfoliosParams,
 ) => {
+  return [`/external-portfolios`, ...(params ? [params] : [])] as const;
+};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+export const getExternalPortfolioControllerGetSelectedPortfoliosQueryOptions = <
+  TData = Awaited<
+    ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+  >,
+  TError = CommonResponse,
+>(
+  params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getExternalPortfolioControllerGetSelectedPortfoliosQueryKey(params);
+  const queryKey =
+    queryOptions?.queryKey ??
+    getExternalPortfolioControllerGetSelectedPortfoliosQueryKey(params);
 
-  
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>
+  > = ({ signal }) =>
+    externalPortfolioControllerGetSelectedPortfolios(
+      params,
+      requestOptions,
+      signal,
+    );
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>> = ({ signal }) => externalPortfolioControllerGetSelectedPortfolios(params, requestOptions, signal);
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+    >,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-      
+export type ExternalPortfolioControllerGetSelectedPortfoliosQueryResult =
+  NonNullable<
+    Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>
+  >;
+export type ExternalPortfolioControllerGetSelectedPortfoliosQueryError =
+  CommonResponse;
 
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ExternalPortfolioControllerGetSelectedPortfoliosQueryResult = NonNullable<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>>
-export type ExternalPortfolioControllerGetSelectedPortfoliosQueryError = CommonResponse
-
-
-export function useExternalPortfolioControllerGetSelectedPortfolios<TData = Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError = CommonResponse>(
- params: ExternalPortfolioControllerGetSelectedPortfoliosParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError, TData>> & Pick<
+export function useExternalPortfolioControllerGetSelectedPortfolios<
+  TData = Awaited<
+    ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+  >,
+  TError = CommonResponse,
+>(
+  params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>,
+          Awaited<
+            ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+          >,
           TError,
-          Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExternalPortfolioControllerGetSelectedPortfolios<TData = Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError = CommonResponse>(
- params: ExternalPortfolioControllerGetSelectedPortfoliosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError, TData>> & Pick<
+          Awaited<
+            ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExternalPortfolioControllerGetSelectedPortfolios<
+  TData = Awaited<
+    ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+  >,
+  TError = CommonResponse,
+>(
+  params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>,
+          Awaited<
+            ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+          >,
           TError,
-          Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExternalPortfolioControllerGetSelectedPortfolios<TData = Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError = CommonResponse>(
- params: ExternalPortfolioControllerGetSelectedPortfoliosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<
+            ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExternalPortfolioControllerGetSelectedPortfolios<
+  TData = Awaited<
+    ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+  >,
+  TError = CommonResponse,
+>(
+  params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary PDF 포트폴리오 텍스트 정리 결과 조회
  */
 
-export function useExternalPortfolioControllerGetSelectedPortfolios<TData = Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError = CommonResponse>(
- params: ExternalPortfolioControllerGetSelectedPortfoliosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useExternalPortfolioControllerGetSelectedPortfolios<
+  TData = Awaited<
+    ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+  >,
+  TError = CommonResponse,
+>(
+  params: ExternalPortfolioControllerGetSelectedPortfoliosParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof externalPortfolioControllerGetSelectedPortfolios>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getExternalPortfolioControllerGetSelectedPortfoliosQueryOptions(
+      params,
+      options,
+    );
 
-  const queryOptions = getExternalPortfolioControllerGetSelectedPortfoliosQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
-
-
-
 
 /**
  * AI가 구조화한 포트폴리오 정보를 수정합니다.
  * @summary PDF 포트폴리오 텍스트 정리 결과 수정
  */
 export const externalPortfolioControllerUpdateExternalPortfolio = (
-    portfolioId: number,
-    updatePortfolioBlockReqDTO: UpdatePortfolioBlockReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  portfolioId: number,
+  updatePortfolioBlockReqDTO: UpdatePortfolioBlockReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExternalPortfolioControllerUpdateExternalPortfolio200>(
-      {url: `/external-portfolios/${portfolioId}`, method: 'PATCH',
-      headers: {'Content-Type': 'application/json', },
-      data: updatePortfolioBlockReqDTO, signal
+  return customInstance<ExternalPortfolioControllerUpdateExternalPortfolio200>(
+    {
+      url: `/external-portfolios/${portfolioId}`,
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      data: updatePortfolioBlockReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExternalPortfolioControllerUpdateExternalPortfolioMutationOptions =
+  <TError = CommonResponse, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>
+      >,
+      TError,
+      { portfolioId: number; data: UpdatePortfolioBlockReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>
+    >,
+    TError,
+    { portfolioId: number; data: UpdatePortfolioBlockReqDTO },
+    TContext
+  > => {
+    const mutationKey = ['externalPortfolioControllerUpdateExternalPortfolio'];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        'mutationKey' in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
 
-export const getExternalPortfolioControllerUpdateExternalPortfolioMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>>, TError,{portfolioId: number;data: UpdatePortfolioBlockReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>>, TError,{portfolioId: number;data: UpdatePortfolioBlockReqDTO}, TContext> => {
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>
+      >,
+      { portfolioId: number; data: UpdatePortfolioBlockReqDTO }
+    > = (props) => {
+      const { portfolioId, data } = props ?? {};
 
-const mutationKey = ['externalPortfolioControllerUpdateExternalPortfolio'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+      return externalPortfolioControllerUpdateExternalPortfolio(
+        portfolioId,
+        data,
+        requestOptions,
+      );
+    };
 
-      
+    return { mutationFn, ...mutationOptions };
+  };
 
+export type ExternalPortfolioControllerUpdateExternalPortfolioMutationResult =
+  NonNullable<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>
+    >
+  >;
+export type ExternalPortfolioControllerUpdateExternalPortfolioMutationBody =
+  UpdatePortfolioBlockReqDTO;
+export type ExternalPortfolioControllerUpdateExternalPortfolioMutationError =
+  CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>>, {portfolioId: number;data: UpdatePortfolioBlockReqDTO}> = (props) => {
-          const {portfolioId,data} = props ?? {};
-
-          return  externalPortfolioControllerUpdateExternalPortfolio(portfolioId,data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExternalPortfolioControllerUpdateExternalPortfolioMutationResult = NonNullable<Awaited<ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>>>
-    export type ExternalPortfolioControllerUpdateExternalPortfolioMutationBody = UpdatePortfolioBlockReqDTO
-    export type ExternalPortfolioControllerUpdateExternalPortfolioMutationError = CommonResponse
-
-    /**
+/**
  * @summary PDF 포트폴리오 텍스트 정리 결과 수정
  */
-export const useExternalPortfolioControllerUpdateExternalPortfolio = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>>, TError,{portfolioId: number;data: UpdatePortfolioBlockReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>>,
-        TError,
-        {portfolioId: number;data: UpdatePortfolioBlockReqDTO},
-        TContext
-      > => {
-      return useMutation(getExternalPortfolioControllerUpdateExternalPortfolioMutationOptions(options), queryClient);
-    }
-    /**
+export const useExternalPortfolioControllerUpdateExternalPortfolio = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>
+      >,
+      TError,
+      { portfolioId: number; data: UpdatePortfolioBlockReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<
+    ReturnType<typeof externalPortfolioControllerUpdateExternalPortfolio>
+  >,
+  TError,
+  { portfolioId: number; data: UpdatePortfolioBlockReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExternalPortfolioControllerUpdateExternalPortfolioMutationOptions(
+      options,
+    ),
+    queryClient,
+  );
+};
+/**
  * AI가 구조화한 포트폴리오 활동을 삭제합니다. 연결된 첨삭 선택/결과는 자동으로 해제됩니다. (활동 옆 마이너스 버튼을 눌러 활성화)
  * @summary PDF 포트폴리오 텍스트 정리 결과 삭제
  */
 export const externalPortfolioControllerDeleteExternalPortfolio = (
-    portfolioId: number,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  portfolioId: number,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExternalPortfolioControllerDeleteExternalPortfolio200>(
-      {url: `/external-portfolios/${portfolioId}`, method: 'DELETE', signal
-    },
-      options);
-    }
-  
+  return customInstance<ExternalPortfolioControllerDeleteExternalPortfolio200>(
+    { url: `/external-portfolios/${portfolioId}`, method: 'DELETE', signal },
+    options,
+  );
+};
 
+export const getExternalPortfolioControllerDeleteExternalPortfolioMutationOptions =
+  <TError = CommonResponse, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>
+      >,
+      TError,
+      { portfolioId: number },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>
+    >,
+    TError,
+    { portfolioId: number },
+    TContext
+  > => {
+    const mutationKey = ['externalPortfolioControllerDeleteExternalPortfolio'];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        'mutationKey' in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
 
-export const getExternalPortfolioControllerDeleteExternalPortfolioMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>>, TError,{portfolioId: number}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>>, TError,{portfolioId: number}, TContext> => {
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>
+      >,
+      { portfolioId: number }
+    > = (props) => {
+      const { portfolioId } = props ?? {};
 
-const mutationKey = ['externalPortfolioControllerDeleteExternalPortfolio'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+      return externalPortfolioControllerDeleteExternalPortfolio(
+        portfolioId,
+        requestOptions,
+      );
+    };
 
-      
+    return { mutationFn, ...mutationOptions };
+  };
 
+export type ExternalPortfolioControllerDeleteExternalPortfolioMutationResult =
+  NonNullable<
+    Awaited<
+      ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>
+    >
+  >;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>>, {portfolioId: number}> = (props) => {
-          const {portfolioId} = props ?? {};
+export type ExternalPortfolioControllerDeleteExternalPortfolioMutationError =
+  CommonResponse;
 
-          return  externalPortfolioControllerDeleteExternalPortfolio(portfolioId,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExternalPortfolioControllerDeleteExternalPortfolioMutationResult = NonNullable<Awaited<ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>>>
-    
-    export type ExternalPortfolioControllerDeleteExternalPortfolioMutationError = CommonResponse
-
-    /**
+/**
  * @summary PDF 포트폴리오 텍스트 정리 결과 삭제
  */
-export const useExternalPortfolioControllerDeleteExternalPortfolio = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>>, TError,{portfolioId: number}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>>,
-        TError,
-        {portfolioId: number},
-        TContext
-      > => {
-      return useMutation(getExternalPortfolioControllerDeleteExternalPortfolioMutationOptions(options), queryClient);
-    }
-    
+export const useExternalPortfolioControllerDeleteExternalPortfolio = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>
+      >,
+      TError,
+      { portfolioId: number },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<
+    ReturnType<typeof externalPortfolioControllerDeleteExternalPortfolio>
+  >,
+  TError,
+  { portfolioId: number },
+  TContext
+> => {
+  return useMutation(
+    getExternalPortfolioControllerDeleteExternalPortfolioMutationOptions(
+      options,
+    ),
+    queryClient,
+  );
+};

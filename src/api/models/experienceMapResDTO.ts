@@ -12,7 +12,7 @@ export interface ExperienceMapResDTO {
   mapVersion: string;
   roots: BlockResDTO[];
   /**
-   * 지금 되돌릴 수 있는 AI 작업의 request_id. 채팅의 request_id와 같을 때만 되돌리기 버튼을 노출한다. 최신 AI 작업이 아니거나, 24시간이 지났거나, 이후 맵 변경이 있으면 null.
+   * [호환용] 활동별 되돌리기 가능 요청 중 가장 최근 것. 활동별 값은 experienceMeta.revertibleRequestId를 쓴다.
    * @nullable
    */
   revertibleRequestId: string | null;

@@ -7,7 +7,7 @@
  */
 
 export interface IssueTicketResDTO {
-  /** HS256으로 서명된 턴 실행용 티켓. sub/sid/bid/scope(turn)/rid(request_id)/iat/exp를 담는다. */
+  /** HS256으로 서명된 턴 실행용 티켓. sub/sid/bid/scope(turn)/rid(request_id)/iat/exp를 담고, 첨부가 있으면 aids(첨부 ID 배열)를 담는다. */
   ticket: string;
   /** 활동(block_id)별 AI 경험 정리 세션 id */
   session_id: string;
@@ -15,4 +15,6 @@ export interface IssueTicketResDTO {
   request_id: string;
   /** 티켓 만료까지 남은 초 */
   expires_in: number;
+  /** 티켓에 담은 첨부 ID. 첨부한 순서이며, 첨부가 없으면 빈 배열 */
+  attachment_ids: string[];
 }

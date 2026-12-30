@@ -7,7 +7,7 @@
  */
 
 /**
- * 같은 부모의 형제. null이면 끝
+ * placement=after일 때 기준 형제. 같은 도착 부모의 자식이어야 한다.
  * @nullable
  */
 export type CommitItemReqDTOAfterId = { [key: string]: unknown } | null;

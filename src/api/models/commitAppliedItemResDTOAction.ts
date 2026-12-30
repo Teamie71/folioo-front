@@ -6,11 +6,12 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type CommitAppliedItemResDTOAction = typeof CommitAppliedItemResDTOAction[keyof typeof CommitAppliedItemResDTOAction];
-
+export type CommitAppliedItemResDTOAction =
+  (typeof CommitAppliedItemResDTOAction)[keyof typeof CommitAppliedItemResDTOAction];
 
 export const CommitAppliedItemResDTOAction = {
   add: 'add',
   update: 'update',
   delete: 'delete',
+  move: 'move',
 } as const;

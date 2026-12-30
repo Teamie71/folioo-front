@@ -6,11 +6,12 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type CommitItemReqDTOAction = typeof CommitItemReqDTOAction[keyof typeof CommitItemReqDTOAction];
-
+export type CommitItemReqDTOAction =
+  (typeof CommitItemReqDTOAction)[keyof typeof CommitItemReqDTOAction];
 
 export const CommitItemReqDTOAction = {
   add: 'add',
   update: 'update',
   delete: 'delete',
+  move: 'move',
 } as const;

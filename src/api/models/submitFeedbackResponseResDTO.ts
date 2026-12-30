@@ -7,5 +7,6 @@
  */
 
 export interface SubmitFeedbackResponseResDTO {
+  /** 보상 지급 종료로 항상 false */
   rewardGranted: boolean;
 }
