@@ -7,6 +7,7 @@ import {
 } from './experienceAgentStream';
 import { issueAgentReadTicket } from './experienceAgentStatus';
 import { getRequestStateApiV1ExperienceMapSessionsSessionIdRequestsRequestIdGet as getRequest } from '@/api/ai/endpoints/experience-map/experience-map';
+import type { SelectionRequiredEvent } from '@/api/ai/models';
 import {
   agentHttpError,
   agentResponseError,
@@ -15,6 +16,7 @@ import {
 import {
   consumeAgentTurnEvent,
   createAgentReader,
+  readAgentSelection,
   recoverAgentRequest,
   type StreamedAgentTurn,
 } from './experienceAgentTurn';
@@ -22,7 +24,10 @@ import {
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
 } from '../model/agentMessages';
-import { validCandidateIds } from '../model/agentSelection';
+import {
+  isAgentSelectionOpen,
+  validCandidateIds,
+} from '../model/agentSelection';
 
 vi.mock('./experienceAgentStatus', () => ({ issueAgentReadTicket: vi.fn() }));
 vi.mock('@/api/ai/endpoints/experience-map/experience-map', () => ({
@@ -45,6 +50,7 @@ function event(type: string, fields: Record<string, unknown> = {}) {
 }
 
 const selection = {
+  type: 'experience_selection_required',
   request_id: requestId,
   activity_id: '10',
   activity_name: '활동',
@@ -55,7 +61,7 @@ const selection = {
     { candidate_id: 'b', summary: '후보 B' },
   ],
   notices: [],
-};
+} satisfies SelectionRequiredEvent;
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -288,6 +294,42 @@ describe('read-only turn recovery', () => {
 });
 
 describe('selection and retry', () => {
+  it('normalizes missing notices in a selection restored from the API', () => {
+    const restored: SelectionRequiredEvent = { ...selection };
+    delete restored.notices;
+    expect(readAgentSelection(restored, requestId)).toEqual(selection);
+  });
+
+  it('rejects malformed candidates in untyped stream data', () => {
+    expect(
+      readAgentSelection({ ...selection, candidates: [] }, requestId),
+    ).toBeUndefined();
+    expect(
+      readAgentSelection(
+        { ...selection, candidates: [{ candidate_id: 'a' }] },
+        requestId,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('rejects invalid notices and unrelated events during recovery', () => {
+    expect(
+      readAgentSelection({ ...selection, notices: [0] }, requestId),
+    ).toBeUndefined();
+    expect(
+      readAgentSelection({ ...selection, type: 'ping' }, requestId),
+    ).toBeUndefined();
+  });
+
+  it('closes a selection at its expiration time', () => {
+    vi.useFakeTimers();
+    const expiry = Date.parse(selection.expires_at);
+    vi.setSystemTime(expiry - 1);
+    expect(isAgentSelectionOpen(selection)).toBe(true);
+    vi.setSystemTime(expiry);
+    expect(isAgentSelectionOpen(selection)).toBe(false);
+  });
+
   it('posts selected IDs to the existing request and sends no retry body', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()

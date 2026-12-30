@@ -7,6 +7,11 @@ import {
   experienceMapAiControllerRevert,
 } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import { cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost } from '@/api/ai/endpoints/experience-map/experience-map';
+import type {
+  MessageItem,
+  RequestStateResponse,
+  SelectionRequiredEvent,
+} from '@/api/ai/models';
 import { loadExperienceMap } from '@/features/experience/list/api/experienceMapSync';
 import {
   streamExperienceAgentChat,
@@ -25,8 +30,8 @@ import {
   agentAuth,
   consumeAgentTurnEvent,
   createAgentReader,
+  readAgentSelection,
   recoverAgentRequest,
-  type AgentRequestState,
   type ConfirmedCommit,
   type StreamedAgentTurn,
 } from '@/features/experience/list/api/experienceAgentTurn';
@@ -34,14 +39,11 @@ import type { AgentConversation } from '@/features/experience/list/components/Ex
 import {
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
-  type AgentHistoryItem,
   type LiveAgentTurns,
 } from '@/features/experience/list/model/agentMessages';
 import {
   isAgentSelectionOpen,
-  readAgentSelection,
   validCandidateIds,
-  type AgentSelection,
 } from '@/features/experience/list/model/agentSelection';
 import {
   AGENT_BUSY_MESSAGE,
@@ -57,7 +59,7 @@ type AgentScope = {
   observer?: AbortController;
   cancelController?: AbortController;
   requestId: string | null;
-  selection: AgentSelection | null;
+  selection: SelectionRequiredEvent | null;
   retiredSelections: Set<string>;
   stopRequested: boolean;
   refreshedCommits: Set<string>;
@@ -66,7 +68,7 @@ type AgentScope = {
 type TurnInput =
   | { text: string; onAccepted: () => void }
   | { requestId: string; attachmentIds: string[] }
-  | { selection: AgentSelection; candidateIds: string[] };
+  | { selection: SelectionRequiredEvent; candidateIds: string[] };
 
 type SelectionIssue = { message: string; candidateIds?: string[] };
 
@@ -75,8 +77,8 @@ const REQUEST_FAILED = '작업 중 오류가 발생했어요.';
 function canDisplaySelection(
   scope: AgentScope,
   blockId: string | undefined,
-  selection: AgentSelection | undefined,
-): selection is AgentSelection {
+  selection: SelectionRequiredEvent | undefined,
+): selection is SelectionRequiredEvent {
   return Boolean(
     selection &&
     selection.request_id === scope.requestId &&
@@ -101,19 +103,17 @@ export function useExperienceAgent(
   const revertibleRequestId = useExperienceListStore(
     (state) => state.revertibleRequestId,
   );
-  const cachedHistory =
-    queryClient.getQueryData<AgentHistoryItem[]>(historyKey);
+  const cachedHistory = queryClient.getQueryData<MessageItem[]>(historyKey);
   const [ready, setReady] = useState(false);
-  const [items, setItems] = useState<AgentHistoryItem[]>(cachedHistory ?? []);
+  const [items, setItems] = useState<MessageItem[]>(cachedHistory ?? []);
   const [historyLoaded, setHistoryLoaded] = useState(
     cachedHistory !== undefined,
   );
   const [workingRequestId, setWorkingRequestId] = useState<string | null>(null);
   const [startedRequestId, setStartedRequestId] = useState<string | null>(null);
   const [workingText, setWorkingText] = useState<string>();
-  const [activeSelection, setActiveSelection] = useState<AgentSelection | null>(
-    null,
-  );
+  const [activeSelection, setActiveSelection] =
+    useState<SelectionRequiredEvent | null>(null);
   const [selectionIssue, setSelectionIssue] = useState<SelectionIssue>();
   const [stopping, setStopping] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -131,7 +131,7 @@ export function useExperienceAgent(
   const scopeRef = useRef<AgentScope | null>(null);
 
   const applyHistory = useCallback(
-    (history: AgentHistoryItem[]) => {
+    (history: MessageItem[]) => {
       queryClient.setQueryData(historyKey, history);
       setItems(history);
       setHistoryLoaded(true);
@@ -141,7 +141,7 @@ export function useExperienceAgent(
   );
 
   const setTurnSelection = useCallback(
-    (scope: AgentScope, selection: AgentSelection | null) => {
+    (scope: AgentScope, selection: SelectionRequiredEvent | null) => {
       if (scope.selection?.selection_id === selection?.selection_id) return;
       if (scope.selection)
         scope.retiredSelections.add(scope.selection.selection_id);
@@ -248,7 +248,7 @@ export function useExperienceAgent(
       scope: AgentScope,
       requestId: string,
       signal: AbortSignal,
-      onFound: (result: AgentRequestState) => void = () => {},
+      onFound: (result: RequestStateResponse) => void = () => {},
       streamed?: StreamedAgentTurn,
     ) => {
       const result = await recoverAgentRequest(
@@ -344,7 +344,7 @@ export function useExperienceAgent(
   );
 
   useEffect(() => {
-    const history = queryClient.getQueryData<AgentHistoryItem[]>(historyKey);
+    const history = queryClient.getQueryData<MessageItem[]>(historyKey);
     setReady(false);
     setHistoryLoaded(history !== undefined);
     setError(null);

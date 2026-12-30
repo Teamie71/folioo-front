@@ -5,15 +5,11 @@ import {
 } from '@/api/ai/endpoints/experience-map/experience-map';
 import type {
   CommitResult,
+  MessageItem,
   RequestStateResponse,
-  SessionStateResponse,
+  SelectionOption,
+  SelectionRequiredEvent,
 } from '@/api/ai/models';
-import type { AgentHistoryItem } from '../model/agentMessages';
-import {
-  readAgentSelection,
-  type AgentSelection,
-  type AgentSelectionResult,
-} from '../model/agentSelection';
 import { issueAgentReadTicket } from './experienceAgentStatus';
 import {
   agentResponseError,
@@ -25,15 +21,6 @@ import type { StreamEvent } from './experienceAgentStream';
 
 export type AgentSession = Awaited<ReturnType<typeof issueAgentReadTicket>>;
 export type ConfirmedCommit = Pick<CommitResult, 'request_id' | 'map_version'>;
-
-export type AgentRequestState = RequestStateResponse & {
-  selection?: AgentSelection | null;
-  selection_result?: AgentSelectionResult | null;
-};
-
-type AgentSessionState = SessionStateResponse & {
-  selection?: AgentSelection | null;
-};
 
 export function agentAuth(ticket: string) {
   return { headers: { Authorization: `Bearer ${ticket}` } };
@@ -72,19 +59,19 @@ export function createAgentReader(blockId: string) {
   return {
     withTicket: read,
     state: (signal: AbortSignal) =>
-      read<AgentSessionState>(
+      read(
         ({ sessionId, ticket }) =>
           getSessionState(sessionId, agentAuth(ticket), signal),
         signal,
       ),
     request: (requestId: string, signal: AbortSignal) =>
-      read<AgentRequestState>(
+      read(
         ({ sessionId, ticket }) =>
           getRequest(sessionId, requestId, agentAuth(ticket), signal),
         signal,
       ),
     async history(signal: AbortSignal) {
-      const messages: AgentHistoryItem[] = [];
+      const messages: MessageItem[] = [];
       let cursor: string | null | undefined;
       do {
         const page = await read(
@@ -124,8 +111,8 @@ export async function recoverAgentRequest(
   reader: Pick<ReturnType<typeof createAgentReader>, 'request'>,
   requestId: string,
   signal: AbortSignal,
-  onFound: (result: AgentRequestState) => void,
-  shouldPause?: (result: AgentRequestState) => boolean,
+  onFound: (result: RequestStateResponse) => void,
+  shouldPause?: (result: RequestStateResponse) => boolean,
 ) {
   let result = await reader.request(requestId, signal);
   signal.throwIfAborted();
@@ -138,12 +125,53 @@ export async function recoverAgentRequest(
   return result;
 }
 
+function isSelectionOption(value: unknown): value is SelectionOption {
+  const option = asRecord(value);
+  return (
+    typeof option?.candidate_id === 'string' &&
+    option.candidate_id.length > 0 &&
+    typeof option.summary === 'string' &&
+    option.summary.length > 0
+  );
+}
+
+function isSelectionRequiredEvent(
+  value: unknown,
+): value is SelectionRequiredEvent {
+  const event = asRecord(value);
+  return (
+    event?.type === 'experience_selection_required' &&
+    typeof event.request_id === 'string' &&
+    typeof event.activity_id === 'string' &&
+    typeof event.activity_name === 'string' &&
+    typeof event.selection_id === 'string' &&
+    typeof event.expires_at === 'string' &&
+    Array.isArray(event.candidates) &&
+    event.candidates.length > 0 &&
+    event.candidates.every(isSelectionOption) &&
+    Array.isArray(event.notices) &&
+    event.notices.every((notice) => typeof notice === 'string')
+  );
+}
+
+export function readAgentSelection(
+  value: unknown,
+  requestId: string,
+): SelectionRequiredEvent | undefined {
+  const data = asRecord(value);
+  if (data?.request_id !== requestId) return;
+
+  // 재조회 응답에서 생략될 수 있는 기본값을 SSE와 동일하게 처리한다.
+  const event = { type: 'experience_selection_required', notices: [], ...data };
+  if (isSelectionRequiredEvent(event)) return event;
+}
+
 export type StreamedAgentTurn = {
   started?: boolean;
   status?: RequestStateResponse['status'];
   commit?: ConfirmedCommit;
   error?: ExperienceAgentError;
-  selection?: AgentSelection;
+  selection?: SelectionRequiredEvent;
 };
 
 export function consumeAgentTurnEvent(

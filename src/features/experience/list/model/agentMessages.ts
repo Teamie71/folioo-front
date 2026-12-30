@@ -1,24 +1,16 @@
-import type { MessageItem } from '@/api/ai/models';
+import type { MessageItem, SelectionResult } from '@/api/ai/models';
 import type { AgentChatMessage } from '../components/ExperienceAgentConversation';
-import type { AgentSelectionResult } from './agentSelection';
-
-export type AgentHistoryItem = Omit<MessageItem, 'attachments'> & {
-  attachments?: (NonNullable<MessageItem['attachments']>[number] & {
-    attachment_id?: string | null;
-  })[];
-  selection?: AgentSelectionResult | null;
-};
 
 export type LiveAgentTurn = {
   text?: string;
   answers: readonly string[];
-  selectionResult?: AgentSelectionResult;
+  selectionResult?: SelectionResult;
 };
 export type LiveAgentTurns = Record<string, LiveAgentTurn>;
 
 function messagesForTurn(
   requestId: string,
-  item?: AgentHistoryItem,
+  item?: MessageItem,
   live?: LiveAgentTurn,
 ) {
   const messages: AgentChatMessage[] = [];
@@ -50,7 +42,7 @@ function messagesForTurn(
 }
 
 export function mergeAgentMessages(
-  items: readonly AgentHistoryItem[],
+  items: readonly MessageItem[],
   turns: LiveAgentTurns,
 ) {
   const history = new Map(items.map((item) => [item.request_id, item]));
@@ -65,7 +57,7 @@ export function mergeAgentMessages(
 }
 
 export function keepUnconfirmedAgentTurns(
-  items: readonly AgentHistoryItem[],
+  items: readonly MessageItem[],
   turns: LiveAgentTurns,
 ) {
   const history = new Map(items.map((item) => [item.request_id, item]));

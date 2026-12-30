@@ -1,12 +1,9 @@
 'use client';
 
 import { Fragment, useRef, useState } from 'react';
+import type { SelectionRequiredEvent, SelectionResult } from '@/api/ai/models';
 import styles from '@/styles/experience-agent.module.css';
 import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatusStore';
-import type {
-  AgentSelection,
-  AgentSelectionResult,
-} from '../model/agentSelection';
 import { AgentActionButton } from './agent/AgentActionButton';
 import { AgentErrorState } from './agent/AgentErrorState';
 import {
@@ -42,7 +39,7 @@ export type AgentChatMessage = {
   stopped?: boolean;
   /** 경험 선택 질문 카드 */
   selectionCard?: AgentSelectionCardData;
-  selectionResult?: AgentSelectionResult;
+  selectionResult?: SelectionResult;
   /** 선택 완료 후 `선택된 경험` 인라인 아코디언 */
   selectedExperiences?: AgentSelectedExperiencesData;
 };
@@ -56,7 +53,7 @@ export type AgentConversation = {
   stopping?: boolean;
   notice?: string;
   activeSelection?: {
-    selection: AgentSelection;
+    selection: SelectionRequiredEvent;
     issue?: { message: string; candidateIds?: string[] };
     onSubmit: (
       selectionId: string,
@@ -228,7 +225,7 @@ export function ExperienceAgentConversation({
               description:
                 [
                   activeSelection.issue?.message,
-                  ...activeSelection.selection.notices,
+                  ...(activeSelection.selection.notices ?? []),
                 ]
                   .filter(Boolean)
                   .join(' ') || undefined,
