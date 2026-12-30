@@ -265,7 +265,11 @@ export function ExperienceAgentConversation({
             }}
           />
         )}
-        {notice && <AgentResponseTurn stopped stoppedMessage={notice} />}
+        {notice && (
+          <div role='status'>
+            <AgentResponseTurn content={notice} />
+          </div>
+        )}
       </div>
 
       {!isWorking && failure && (

@@ -30,7 +30,6 @@ export type AgentResponseTurnProps = {
   reverted?: boolean;
   reverting?: boolean;
   stopped?: boolean;
-  stoppedMessage?: string;
   canRevert?: boolean;
   selectionCard?: AgentSelectionCardData;
   selectedExperiences?: AgentSelectedExperiencesData;
@@ -46,7 +45,6 @@ export function AgentResponseTurn({
   reverted: revertedProp = false,
   reverting: revertingProp = false,
   stopped = false,
-  stoppedMessage = '중지된 요청이에요.',
   canRevert = false,
   selectionCard,
   selectedExperiences,
@@ -104,7 +102,7 @@ export function AgentResponseTurn({
 
       {stopped && (
         <p role='status' className={styles.assistantMessage}>
-          {stoppedMessage}
+          중지된 요청이에요.
         </p>
       )}
 
