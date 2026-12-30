@@ -17,6 +17,8 @@ import {
   consumeAgentTurnEvent,
   createAgentReader,
   readAgentSelection,
+  readCompletedCommit,
+  registerAgentReader,
   recoverAgentRequest,
   type StreamedAgentTurn,
 } from './experienceAgentTurn';
@@ -627,5 +629,49 @@ describe('selection and retry', () => {
       )[0].selectionResult,
     ).toEqual(result);
     expect(keepUnconfirmedAgentTurns(confirmed, turns)).toEqual({});
+  });
+});
+
+describe('activity completion polling', () => {
+  it('shares the open reader and ignores ordinary replies, wrong activities and other requests', async () => {
+    const reader = createAgentReader('10');
+    const unregister = registerAgentReader('10', reader);
+    const signal = new AbortController().signal;
+    const state = { request_id: requestId, status: 'completed' } as const;
+    const result = {
+      request_id: requestId,
+      activity_id: '10',
+      map_version: 4,
+      previous_version: 3,
+      revert_to_version: 3,
+      can_revert: true,
+    };
+    vi.mocked(issueAgentReadTicket).mockResolvedValue({
+      ticket: 'test',
+      sessionId: 'session',
+    });
+    vi.mocked(getRequest)
+      .mockResolvedValueOnce(state)
+      .mockResolvedValueOnce({
+        ...state,
+        result: { ...result, activity_id: '20' },
+      })
+      .mockResolvedValueOnce({
+        ...state,
+        result: { ...result, request_id: 'another' },
+      })
+      .mockResolvedValueOnce({ ...state, result });
+    try {
+      for (let index = 0; index < 3; index++)
+        await expect(
+          readCompletedCommit('10', requestId, signal),
+        ).resolves.toBeUndefined();
+      await expect(
+        readCompletedCommit('10', requestId, signal),
+      ).resolves.toEqual(result);
+      expect(issueAgentReadTicket).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
   });
 });

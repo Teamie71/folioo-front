@@ -20,7 +20,10 @@ import {
 import type { StreamEvent } from './experienceAgentStream';
 
 export type AgentSession = Awaited<ReturnType<typeof issueAgentReadTicket>>;
-export type ConfirmedCommit = Pick<CommitResult, 'request_id' | 'map_version'>;
+export type ConfirmedCommit = Pick<
+  CommitResult,
+  'request_id' | 'map_version' | 'activity_id'
+>;
 
 export function agentAuth(ticket: string) {
   return { headers: { Authorization: `Bearer ${ticket}` } };
@@ -90,6 +93,49 @@ export function createAgentReader(blockId: string) {
       return messages.sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
   };
+}
+
+// 사이드바에서 완료를 먼저 발견하면 열린 채팅의 조회 티켓을 재사용한다.
+const activeReaders = new Map<string, ReturnType<typeof createAgentReader>>();
+
+export function registerAgentReader(
+  blockId: string,
+  reader: ReturnType<typeof createAgentReader>,
+) {
+  activeReaders.set(blockId, reader);
+  return () => {
+    if (activeReaders.get(blockId) === reader) activeReaders.delete(blockId);
+  };
+}
+
+export function isMatchingCommit(
+  commit: ConfirmedCommit,
+  blockId: string,
+  requestId: string,
+) {
+  return (
+    commit.request_id === requestId &&
+    (commit.activity_id == null || commit.activity_id === blockId) &&
+    Number.isSafeInteger(commit.map_version) &&
+    commit.map_version >= 0
+  );
+}
+
+export async function readCompletedCommit(
+  blockId: string,
+  requestId: string,
+  signal: AbortSignal,
+) {
+  const reader = activeReaders.get(blockId) ?? createAgentReader(blockId);
+  const state = await reader.request(requestId, signal);
+  signal.throwIfAborted();
+  if (
+    state.request_id === requestId &&
+    state.status === 'completed' &&
+    state.result &&
+    isMatchingCommit(state.result, blockId, requestId)
+  )
+    return state.result;
 }
 
 function waitForPoll(signal: AbortSignal) {
@@ -219,6 +265,9 @@ export function consumeAgentTurnEvent(
         turn.commit = {
           request_id: requestId,
           map_version: commit.map_version,
+          ...(typeof commit.activity_id === 'string' && {
+            activity_id: commit.activity_id,
+          }),
         };
       break;
     }

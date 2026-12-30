@@ -1,4 +1,8 @@
-import type { BlockResDTO, ExperienceMapResDTO } from '@/api/models';
+import type {
+  BlockResDTO,
+  ExperienceMapResDTO,
+  ExperienceMetaResDTO,
+} from '@/api/models';
 import { BlockResDTOKind } from '@/api/models';
 import {
   DEFAULT_BLOCK_PLACEHOLDER,
@@ -21,7 +25,10 @@ import {
 
 export type ListStateFromServer = {
   mapVersion: string;
-  revertibleRequestId: string | null;
+  activityMetaById: Record<
+    string,
+    Pick<ExperienceMetaResDTO, 'activityVersion' | 'revertibleRequestId'>
+  >;
   groups: Group[];
   experiences: Experience[];
 };
@@ -162,15 +169,23 @@ export function toListState(dto: ExperienceMapResDTO): ListStateFromServer {
   });
 
   // 활동은 그룹 순서를 따라 이어 붙인다. (사이드바가 groups 순서로 그룹핑한다)
+  // 실행 취소용 편집 트리와 분리해 과거 버전이 복원되지 않게 한다.
+  const activityMetaById: ListStateFromServer['activityMetaById'] = {};
   const experiences: Experience[] = roots.flatMap((root) =>
     sortedChildren(root)
       .filter((child) => child.kind === BlockResDTOKind.EXPERIENCE)
-      .map((child) => toExperience(child, root.id)),
+      .map((child) => {
+        if (child.experienceMeta) {
+          const { activityVersion, revertibleRequestId } = child.experienceMeta;
+          activityMetaById[child.id] = { activityVersion, revertibleRequestId };
+        }
+        return toExperience(child, root.id);
+      }),
   );
 
   return {
     mapVersion: dto.mapVersion,
-    revertibleRequestId: dto.revertibleRequestId,
+    activityMetaById,
     groups,
     experiences,
   };

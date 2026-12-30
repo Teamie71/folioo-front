@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  experienceMapAiControllerIssueTicket,
-  experienceMapAiControllerRevert,
-} from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { experienceMapAiControllerIssueTicket } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import type { IssueTicketReqDTO } from '@/api/models';
 import { cancelRequestApiV1ExperienceMapSessionsSessionIdRequestsRequestIdCancelPost } from '@/api/ai/endpoints/experience-map/experience-map';
 import type {
@@ -13,7 +10,10 @@ import type {
   RequestStateResponse,
   SelectionRequiredEvent,
 } from '@/api/ai/models';
-import { loadExperienceMap } from '@/features/experience/list/api/experienceMapSync';
+import {
+  refreshCommittedMap,
+  revertAgentCommit,
+} from '@/features/experience/list/api/experienceMapSync';
 import {
   streamExperienceAgentChat,
   streamExperienceAgentRetry,
@@ -31,6 +31,8 @@ import {
   agentAuth,
   consumeAgentTurnEvent,
   createAgentReader,
+  isMatchingCommit,
+  registerAgentReader,
   readAgentSelection,
   recoverAgentRequest,
   type ConfirmedCommit,
@@ -65,7 +67,6 @@ type AgentScope = {
   selection: SelectionRequiredEvent | null;
   retiredSelections: Set<string>;
   stopRequested: boolean;
-  refreshedCommits: Set<string>;
 };
 
 type TurnInput =
@@ -107,9 +108,11 @@ export function useExperienceAgent(
     () => ['experience-agent-messages', sessionVersion, blockId],
     [sessionVersion, blockId],
   );
-  const revertibleRequestId = useExperienceListStore(
-    (state) => state.revertibleRequestId,
+  const revertibleRequestId = useExperienceListStore((state) =>
+    blockId ? state.activityMetaById[blockId]?.revertibleRequestId : null,
   );
+  const mapVersion = useExperienceListStore((state) => state.mapVersion);
+  const [revertedMessageId, setRevertedMessageId] = useState<string>();
   const cachedHistory = queryClient.getQueryData<MessageItem[]>(historyKey);
   const [ready, setReady] = useState(false);
   const [items, setItems] = useState<MessageItem[]>(cachedHistory ?? []);
@@ -176,20 +179,22 @@ export function useExperienceAgent(
     [setTurnSelection],
   );
 
-  const refreshCommittedMap = useCallback(
-    async (scope: AgentScope, commit: ConfirmedCommit, signal: AbortSignal) => {
-      const key = `${commit.request_id}:${commit.map_version}`;
-      if (signal.aborted || scope.refreshedCommits.has(key)) return;
-      scope.refreshedCommits.add(key);
+  const applyCommit = useCallback(
+    async (requestId: string, commit: ConfirmedCommit, signal: AbortSignal) => {
+      if (
+        signal.aborted ||
+        !blockId ||
+        !isMatchingCommit(commit, blockId, requestId)
+      )
+        return;
       try {
-        await loadExperienceMap();
+        await refreshCommittedMap(commit);
       } catch {
-        scope.refreshedCommits.delete(key);
         if (!signal.aborted)
           setError('저장은 완료됐지만 경험맵을 불러오지 못했어요.');
       }
     },
-    [],
+    [blockId],
   );
 
   const finishTurn = useCallback(
@@ -247,10 +252,10 @@ export function useExperienceAgent(
             if (!signal.aborted && !failed)
               setError(normalizeAgentError(cause).message);
           }),
-        result.commit && refreshCommittedMap(scope, result.commit, signal),
+        result.commit && applyCommit(requestId, result.commit, signal),
       ]);
     },
-    [applyHistory, blockId, refreshCommittedMap, resetTurn],
+    [applyHistory, blockId, applyCommit, resetTurn],
   );
 
   const reconcileRequest = useCallback(
@@ -356,6 +361,7 @@ export function useExperienceAgent(
   useEffect(() => {
     const history = queryClient.getQueryData<MessageItem[]>(historyKey);
     setReady(false);
+    setRevertedMessageId(undefined);
     setHistoryLoaded(history !== undefined);
     setError(null);
     setFailure(undefined);
@@ -392,9 +398,9 @@ export function useExperienceAgent(
       selection: null,
       retiredSelections: new Set(),
       stopRequested: false,
-      refreshedCommits: new Set(),
     };
     scopeRef.current = scope;
+    const unregister = registerAgentReader(blockId, scope.reader);
 
     const restore = async () => {
       if (scope.controller) return;
@@ -447,6 +453,7 @@ export function useExperienceAgent(
     window.addEventListener('online', resume);
     window.addEventListener('focus', resume);
     return () => {
+      unregister();
       window.removeEventListener('online', resume);
       window.removeEventListener('focus', resume);
       scope.controller?.abort();
@@ -633,7 +640,7 @@ export function useExperienceAgent(
             }));
           }
           if (turn.commit && turn.commit !== previousCommit)
-            void refreshCommittedMap(scope, turn.commit, signal);
+            void applyCommit(id, turn.commit, signal);
         };
 
         let streamError: ExperienceAgentError | undefined;
@@ -778,7 +785,7 @@ export function useExperienceAgent(
       blockId,
       finishTurn,
       reconcileRequest,
-      refreshCommittedMap,
+      applyCommit,
       resetTurn,
       setTurnSelection,
       view,
@@ -849,23 +856,32 @@ export function useExperienceAgent(
     [runTurn],
   );
 
-  const revert = useCallback(async (requestId: string) => {
-    const response = await experienceMapAiControllerRevert({
-      request_id: requestId,
-    });
-    if (!response.result) throw new Error('이전으로 되돌리지 못했어요.');
-    await loadExperienceMap();
-  }, []);
-
-  const messages = mergeAgentMessages(items, liveTurns).map((message) => {
-    if (
-      message.role !== 'assistant' ||
-      !revertibleRequestId ||
-      !message.id.startsWith(`${revertibleRequestId}:`)
-    )
-      return message;
-    return { ...message, onRevert: () => revert(revertibleRequestId) };
-  });
+  const messages = mergeAgentMessages(items, liveTurns);
+  const last = messages.at(-1);
+  if (last?.role === 'assistant' && last.id === revertedMessageId) {
+    last.reverted = true;
+  } else if (
+    blockId &&
+    revertibleRequestId &&
+    last?.role === 'assistant' &&
+    last.id.startsWith(`${revertibleRequestId}:assistant:`)
+  ) {
+    // #371 응답 턴은 마운트 당시 트리와 비교한다. 새 맵에서도 유효한 마지막 턴만 기준을 갱신한다.
+    const messageId = last.id;
+    last.id = `${messageId}:map:${mapVersion}`;
+    last.onRevert = async () => {
+      const scope = scopeRef.current;
+      setError(null);
+      try {
+        await revertAgentCommit(blockId, revertibleRequestId);
+        if (scope === scopeRef.current) setRevertedMessageId(messageId);
+      } catch (cause) {
+        if (scope === scopeRef.current && cause instanceof ExperienceAgentError)
+          setError(cause.message);
+        throw cause;
+      }
+    };
+  }
   const conversation: AgentConversation = {
     messages,
     isWorking: Boolean(workingRequestId),
