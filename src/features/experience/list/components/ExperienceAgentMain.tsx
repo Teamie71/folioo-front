@@ -14,6 +14,7 @@ import { AgentComposer, type AgentComposerFile } from './agent/AgentComposer';
 import type { AgentMessageAttachment } from '../model/agentAttachments';
 import { AgentErrorState } from './agent/AgentErrorState';
 import { AgentPromptCards } from './agent/AgentPromptCards';
+import { formatAgentActionErrorMessage } from './agent/AgentToast';
 
 type Props = {
   conversation?: AgentConversation;
@@ -24,7 +25,10 @@ type Props = {
   onAttachmentChange?: (file: File | null) => void;
   /** v.3A 다중 첨부 props (최대 5개, uploading/error 상태 포함) */
   attachments?: readonly AgentComposerFile[];
-  onAttachmentsChange?: (files: AgentComposerFile[]) => void | string;
+  onAttachmentsChange?: (
+    files: AgentComposerFile[],
+    onUploadError?: () => void,
+  ) => void | string;
   onReattach?: (file: AgentMessageAttachment) => string;
   onSend?: (
     text: string,
@@ -120,7 +124,9 @@ export function ExperienceAgentMain({
   const handleAddFiles = (files: File[]) => {
     if (onAttachmentsChange) {
       const next = [...resolvedAttachments, ...files.map(toComposerFile)];
-      const message = onAttachmentsChange(next);
+      const message = onAttachmentsChange(next, () =>
+        showNotice(formatAgentActionErrorMessage('업로드')),
+      );
       if (message) showNotice(message);
       return;
     }

@@ -175,6 +175,7 @@ export function MobileExperienceListExperience({
           <span
             role='status'
             aria-label={agentStatusLabel(agentStatus.kind) ?? undefined}
+            className='inline-flex shrink-0'
           >
             <AgentStatusIndicator kind={agentStatus.kind} />
           </span>

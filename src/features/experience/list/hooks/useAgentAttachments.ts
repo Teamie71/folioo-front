@@ -69,7 +69,14 @@ export function useAgentAttachments(activityId: string | undefined) {
     setDrafts(next);
   }
 
-  async function upload(key: string, file: File, pending?: PendingAgentUpload) {
+  async function upload(
+    {
+      key,
+      file,
+      pending,
+    }: { key: string; file: File; pending?: PendingAgentUpload },
+    onUploadError?: () => void,
+  ) {
     if (uploads.current.has(key)) return;
     const controller = new AbortController();
     uploads.current.set(key, controller);
@@ -112,12 +119,14 @@ export function useAgentAttachments(activityId: string | undefined) {
             : item,
         ),
       );
+      if (useAuthStore.getState().sessionVersion === sessionVersion)
+        onUploadError?.();
     } finally {
       if (uploads.current.get(key) === controller) uploads.current.delete(key);
     }
   }
 
-  function addFiles(files: readonly File[]) {
+  function addFiles(files: readonly File[], onUploadError?: () => void) {
     if (!activityId || !useAuthStore.getState().accessToken)
       return '로그인 후 파일을 첨부해 주세요.';
     const { valid, notice } = splitAgentFiles(files, currentFiles().length);
@@ -129,7 +138,7 @@ export function useAgentAttachments(activityId: string | undefined) {
       status: 'uploading' as const,
     }));
     if (entries.length) update((items) => [...items, ...entries]);
-    for (const entry of entries) void upload(entry.key, entry.file);
+    for (const entry of entries) void upload(entry, onUploadError);
     return notice;
   }
 
@@ -149,7 +158,7 @@ export function useAgentAttachments(activityId: string | undefined) {
           : entry,
       ),
     );
-    void upload(key, item.file, item.pending);
+    void upload(item);
   }
 
   function remove(key: string) {
@@ -192,7 +201,10 @@ export function useAgentAttachments(activityId: string | undefined) {
       ? (drafts.byActivity[activityId] ?? [])
       : [];
 
-  function onAttachmentsChange(next: AgentComposerFile[]) {
+  function onAttachmentsChange(
+    next: AgentComposerFile[],
+    onUploadError?: () => void,
+  ) {
     // 전송을 기다리는 사이 새로 추가한 파일은 지우지 않는다.
     for (const item of files) {
       if (!next.some((file) => file.id === item.key)) remove(item.key);
@@ -200,7 +212,7 @@ export function useAgentAttachments(activityId: string | undefined) {
     const added = next.flatMap(({ id, file }) =>
       file && !files.some((item) => item.key === id) ? [file] : [],
     );
-    if (added.length) return addFiles(added);
+    if (added.length) return addFiles(added, onUploadError);
   }
 
   function composerProps(

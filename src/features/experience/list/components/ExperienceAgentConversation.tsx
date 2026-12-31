@@ -7,6 +7,7 @@ import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatus
 import type { AgentMessageAttachment as StoredAttachment } from '../model/agentAttachments';
 import { AgentActionButton } from './agent/AgentActionButton';
 import { AgentErrorState } from './agent/AgentErrorState';
+import { formatAgentActionErrorMessage } from './agent/AgentToast';
 import {
   AgentResponseTurn,
   type AgentSelectedExperiencesData,
@@ -184,6 +185,18 @@ export function ExperienceAgentConversation({
     );
   }
 
+  const handleRevert = async (revert: () => Promise<void>) => {
+    try {
+      await revert();
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+        onActionError?.(formatAgentActionErrorMessage('되돌리기'));
+      }
+      // 응답 턴이 실패를 성공으로 표시하지 않도록 거부 상태를 유지한다.
+      throw cause;
+    }
+  };
+
   return (
     <div className={styles.conversation}>
       <div
@@ -239,11 +252,12 @@ export function ExperienceAgentConversation({
             );
           }
 
+          const { onRevert } = message;
           return (
             <AgentResponseTurn
               key={message.id}
               content={message.content}
-              onRevert={message.onRevert}
+              onRevert={onRevert && (() => handleRevert(onRevert))}
               reverted={message.reverted}
               reverting={message.reverting}
               stopped={message.stopped}

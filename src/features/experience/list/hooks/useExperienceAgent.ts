@@ -113,7 +113,7 @@ export function useExperienceAgent(
   const revertibleRequestId = useExperienceListStore((state) =>
     blockId ? state.activityMetaById[blockId]?.revertibleRequestId : null,
   );
-  const mapVersion = useExperienceListStore((state) => state.mapVersion);
+  const mapSnapshotId = useExperienceListStore((state) => state.mapSnapshotId);
   const [revertedMessageId, setRevertedMessageId] = useState<string>();
   const cachedHistory = queryClient.getQueryData<MessageItem[]>(historyKey);
   const [ready, setReady] = useState(false);
@@ -895,9 +895,9 @@ export function useExperienceAgent(
     last?.role === 'assistant' &&
     last.id.startsWith(`${revertibleRequestId}:assistant:`)
   ) {
-    // #371 응답 턴은 마운트 당시 트리와 비교한다. 새 맵에서도 유효한 마지막 턴만 기준을 갱신한다.
+    // 되돌리기 실패 후 같은 버전을 다시 받아도 서버가 허용한 마지막 턴의 편집 기준을 갱신한다.
     const messageId = last.id;
-    last.id = `${messageId}:map:${mapVersion}`;
+    last.id = `${messageId}:map:${mapSnapshotId}`;
     last.onRevert = async () => {
       const scope = scopeRef.current;
       setError(null);

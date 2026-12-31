@@ -51,6 +51,7 @@ function createInitialListState() {
     experienceCounter: 0,
     selection: null as Selection,
     mapVersion: null as string | null,
+    mapSnapshotId: 0,
     activityMetaById: {},
     syncError: null as unknown,
     sidebarOpen: true,
@@ -204,6 +205,8 @@ interface ExperienceListState {
 
   /** 서버 낙관적 잠금 버전. 쓰기 동기화 계층이 관리한다. */
   mapVersion: string | null;
+  /** 같은 버전이라도 서버 트리를 다시 반영하면 편집 비교 기준이 바뀐다. */
+  mapSnapshotId: number;
   activityMetaById: ListStateFromServer['activityMetaById'];
   /** 마지막 동기화 실패. 실패 후에는 서버 상태로 되돌린다. */
   syncError: unknown;
@@ -417,6 +420,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
                 ]),
               ),
               mapVersion: snapshot.mapVersion,
+              mapSnapshotId: s.mapSnapshotId + 1,
               activityMetaById: snapshot.activityMetaById,
               isContentLoading: false,
               // 이름 카운터는 서버에 저장되지 않으므로 현재 이름에서 이어 받는다.
