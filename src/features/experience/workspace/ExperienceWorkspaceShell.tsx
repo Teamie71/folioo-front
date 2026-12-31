@@ -45,8 +45,8 @@ export function ExperienceWorkspaceShell() {
   const markMapReady = useCallback(() => setMapReady(true), []);
 
   // GET /experience-map 으로 그룹·활동·블록 트리를 채운다. (비로그인은 기본 제공 데이터)
-  const { isGuest, isLoading } = useExperienceMap();
-  useExperienceAgentDeepLink(isLoading);
+  const { isGuest, isLoading, listLoadError } = useExperienceMap();
+  useExperienceAgentDeepLink(isLoading || !!listLoadError);
   const guest = useGuestExperienceMode(isGuest);
 
   useEffect(() => {
@@ -148,7 +148,7 @@ export function ExperienceWorkspaceShell() {
           )}
         </section>
 
-        <ExperienceListAgentPanel view={view} />
+        <ExperienceListAgentPanel view={view} listLoadError={listLoadError} />
       </div>
 
       <ExperienceSaveNotice />

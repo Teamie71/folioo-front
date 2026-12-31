@@ -121,6 +121,7 @@ export function useExperienceAgent(
   const [historyLoaded, setHistoryLoaded] = useState(
     cachedHistory !== undefined,
   );
+  const [loadError, setLoadError] = useState<AgentConversation['loadError']>();
   const [workingRequestId, setWorkingRequestId] = useState<string | null>(null);
   const [stoppableRequestId, setStoppableRequestId] = useState<string | null>(
     null,
@@ -364,6 +365,7 @@ export function useExperienceAgent(
     setReady(false);
     setRevertedMessageId(undefined);
     setHistoryLoaded(history !== undefined);
+    setLoadError(undefined);
     setError(null);
     setFailure(undefined);
     setWorkingRequestId(null);
@@ -391,18 +393,21 @@ export function useExperienceAgent(
     const unregister = registerAgentReader(blockId, scope.reader);
 
     const restore = async () => {
-      if (scope.controller) return;
+      if (scopeRef.current !== scope || scope.controller) return;
       const controller = new AbortController();
       scope.controller = controller;
       scope.observer = controller;
       const { signal } = controller;
+      let sessionLoaded = false;
       try {
         const [state, history] = await Promise.all([
           scope.reader.state(signal),
           scope.reader.history(signal),
         ]);
         signal.throwIfAborted();
+        sessionLoaded = true;
         applyHistory(history);
+        setLoadError(undefined);
         setReady(true);
         setError(null);
 
@@ -427,7 +432,20 @@ export function useExperienceAgent(
         }
         await reconcileRequest(scope, requestId, signal);
       } catch (cause) {
-        if (!signal.aborted) reportRecoveryError(scope, cause);
+        if (signal.aborted) return;
+        if (sessionLoaded) {
+          reportRecoveryError(scope, cause);
+          return;
+        }
+        // 병렬 조회 중 남은 요청을 취소하고, 턴을 재전송하지 않고 조회만 재시도한다.
+        controller.abort();
+        setReady(false);
+        setHistoryLoaded(true);
+        setError(null);
+        setLoadError({
+          message: normalizeAgentError(cause).message,
+          onRetry: restore,
+        });
       } finally {
         if (scope.controller === controller) scope.controller = null;
         if (scope.observer === controller) scope.observer = undefined;
@@ -895,6 +913,7 @@ export function useExperienceAgent(
   }
   const conversation: AgentConversation = {
     messages,
+    loadError,
     isWorking: Boolean(workingRequestId),
     workingText,
     stopping,

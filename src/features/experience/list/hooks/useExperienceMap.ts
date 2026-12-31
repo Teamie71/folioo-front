@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getExperienceMapControllerGetMapQueryKey } from '@/api/endpoints/experience-map/experience-map';
 import { useTemplateControllerGetTemplates } from '@/api/endpoints/template/template';
 import { setTemplateCatalog } from '@/features/experience/list/api/templateCatalog';
+import { normalizeAgentError } from '@/features/experience/list/api/experienceAgentError';
+import type { AgentErrorStateProps } from '@/features/experience/list/components/agent/AgentErrorState';
 import {
   loadExperienceMap,
   resetExperienceMapSync,
@@ -70,7 +72,7 @@ export function useExperienceMap() {
     setTemplateCatalog(templates.data?.result);
   }, [templates.data]);
 
-  const { error } = useQuery({
+  const { error, isLoadingError, isSuccess, refetch } = useQuery({
     queryKey: getExperienceMapControllerGetMapQueryKey(),
     queryFn: () => loadExperienceMap(),
     // 세션 복원이 끝나고, 카탈로그 조회가 끝난(성공/실패 무관) 뒤에 트리를 읽는다.
@@ -97,7 +99,7 @@ export function useExperienceMap() {
    * (화면설계서: "로그인 이후 본 페이지로 돌아왔을 때 이전의 편집 내용이 모두 저장된다")
    * 맵을 한 번 읽어 서버 상태를 확보한 뒤에 시작한다.
    */
-  const mapLoaded = !isContentLoading;
+  const mapLoaded = isSuccess && !isContentLoading;
   useEffect(() => {
     if (isGuest || sessionExpired || !mapLoaded) return;
     const draft = readGuestDraft();
@@ -107,13 +109,33 @@ export function useExperienceMap() {
     syncImportGuestDraft(draft);
   }, [isGuest, sessionExpired, mapLoaded]);
 
-  // 조회에 실패하면 스켈레톤에 머무르지 않고 빈 상태를 보여준다.
-  // 화면에는 빈 상태와 구분이 안 되므로 실패 사실은 콘솔에 남긴다.
+  // 재조회 중에도 오류 화면을 유지해 버튼의 로딩 상태를 보여준다.
+  const [listLoadError, setListLoadError] =
+    useState<Pick<AgentErrorStateProps, 'message' | 'onRetry'>>();
   useEffect(() => {
-    if (!error) return;
+    if (isSuccess || isGuest || sessionExpired) {
+      setListLoadError(undefined);
+      return;
+    }
+    if (!isLoadingError) return;
     console.error('[experience-map] 맵 조회 실패', error);
     setContentLoading(false);
-  }, [error, setContentLoading]);
+    const failure = normalizeAgentError(error);
+    setListLoadError({
+      message: failure.source === 'http' ? failure.message : undefined,
+      onRetry: async () => {
+        await refetch({ cancelRefetch: false });
+      },
+    });
+  }, [
+    error,
+    isLoadingError,
+    isSuccess,
+    isGuest,
+    sessionExpired,
+    refetch,
+    setContentLoading,
+  ]);
 
   useEffect(() => {
     if (!templates.error) return;
@@ -123,5 +145,11 @@ export function useExperienceMap() {
     );
   }, [templates.error]);
 
-  return { isGuest, isLoading: isContentLoading, error: error ?? syncError };
+  return {
+    isGuest,
+    isLoading: isContentLoading,
+    error: error ?? syncError,
+    listLoadError:
+      seeded || isGuest || sessionExpired ? undefined : listLoadError,
+  };
 }
