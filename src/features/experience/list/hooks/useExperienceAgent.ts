@@ -41,6 +41,7 @@ import {
 import type { AgentConversation } from '@/features/experience/list/components/ExperienceAgentConversation';
 import {
   getRetryAttachmentIds,
+  hasFinalAgentMessage,
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
   type LiveAgentTurns,
@@ -205,6 +206,7 @@ export function useExperienceAgent(
       requestId: string,
       result: StreamedAgentTurn,
       signal: AbortSignal,
+      historyCurrent = false,
     ) => {
       signal.throwIfAborted();
       if (result.status !== 'completed' && result.status !== 'failed') return;
@@ -245,15 +247,16 @@ export function useExperienceAgent(
       }
 
       await Promise.all([
-        scope.reader
-          .history(signal)
-          .then((history) => {
-            if (!signal.aborted) applyHistory(history);
-          })
-          .catch((cause) => {
-            if (!signal.aborted && !failed)
-              setError(normalizeAgentError(cause).message);
-          }),
+        !historyCurrent &&
+          scope.reader
+            .history(signal)
+            .then((history) => {
+              if (!signal.aborted) applyHistory(history);
+            })
+            .catch((cause) => {
+              if (!signal.aborted && !failed)
+                setError(normalizeAgentError(cause).message);
+            }),
         result.commit && applyCommit(requestId, result.commit, signal),
       ]);
     },
@@ -265,9 +268,14 @@ export function useExperienceAgent(
       scope: AgentScope,
       requestId: string,
       signal: AbortSignal,
-      onFound: (result: RequestStateResponse) => void = () => {},
-      streamed?: StreamedAgentTurn,
+      options?: {
+        onFound?: (result: RequestStateResponse) => void;
+        streamed?: StreamedAgentTurn;
+        restoredMessage?: MessageItem;
+      },
     ) => {
+      const { streamed, onFound } = options ?? {};
+      let restoredMessage = options?.restoredMessage;
       const result = await recoverAgentRequest(
         scope.reader,
         requestId,
@@ -280,7 +288,9 @@ export function useExperienceAgent(
           ) {
             setStoppableRequestId(requestId);
           }
-          onFound(state);
+          // 폴링 중 같은 ID로 재시도한 결과가 달라질 수 있다.
+          if (state.status === 'running') restoredMessage = undefined;
+          onFound?.(state);
         },
         (state) =>
           canDisplaySelection(
@@ -317,6 +327,7 @@ export function useExperienceAgent(
           error: agentResponseError(result.error, 'request') ?? streamed?.error,
         },
         signal,
+        hasFinalAgentMessage(restoredMessage, result),
       );
     },
     [blockId, finishTurn, setTurnSelection],
@@ -430,7 +441,10 @@ export function useExperienceAgent(
           if (canDisplaySelection(scope, blockId, selection))
             setTurnSelection(scope, selection);
         }
-        await reconcileRequest(scope, requestId, signal);
+        await reconcileRequest(scope, requestId, signal, {
+          restoredMessage:
+            state.status === 'running' ? undefined : history.at(-1),
+        });
       } catch (cause) {
         if (signal.aborted) return;
         if (sessionLoaded) {
@@ -741,15 +755,12 @@ export function useExperienceAgent(
         }
 
         try {
-          await reconcileRequest(
-            scope,
-            id,
-            signal,
-            (result) => {
+          await reconcileRequest(scope, id, signal, {
+            onFound: (result) => {
               if ('text' in input || result.status !== 'failed') onOpen();
             },
-            turn,
-          );
+            streamed: turn,
+          });
           const selectionError = turn.error ?? streamError;
           if (
             submittedSelection &&

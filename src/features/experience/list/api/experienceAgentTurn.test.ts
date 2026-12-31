@@ -24,6 +24,7 @@ import {
 } from './experienceAgentTurn';
 import {
   getRetryAttachmentIds,
+  hasFinalAgentMessage,
   keepUnconfirmedAgentTurns,
   mergeAgentMessages,
 } from '../model/agentMessages';
@@ -271,6 +272,56 @@ describe('text-turn SSE contract', () => {
 });
 
 describe('read-only turn recovery', () => {
+  const message = {
+    request_id: requestId,
+    status: 'completed' as const,
+    created_at: '2026-01-01T00:00:00Z',
+    ai_responses: ['응답'],
+  };
+  const completed = { request_id: requestId, status: 'completed' } as const;
+
+  it.each(['completed', 'failed'] as const)(
+    '복원 이력의 마지막 턴이 같은 요청의 %s 결과이면 이력을 다시 읽지 않는다',
+    (status) => {
+      expect(
+        hasFinalAgentMessage(
+          { ...message, status },
+          { request_id: requestId, status },
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it('이력이 없거나 다른 요청, 처리 중, 이전 실패 또는 응답 누락이면 다시 읽는다', () => {
+    expect(hasFinalAgentMessage(undefined, completed)).toBe(false);
+    expect(
+      hasFinalAgentMessage({ ...message, request_id: 'old' }, completed),
+    ).toBe(false);
+    expect(
+      hasFinalAgentMessage({ ...message, status: 'running' }, completed),
+    ).toBe(false);
+    expect(
+      hasFinalAgentMessage({ ...message, status: 'failed' }, completed),
+    ).toBe(false);
+    expect(
+      hasFinalAgentMessage({ ...message, ai_responses: [] }, completed),
+    ).toBe(false);
+  });
+
+  it('선택 결과가 이력에 반영되지 않았으면 같은 완료 요청도 다시 읽는다', () => {
+    const result = {
+      selection_id: 'selection-1',
+      candidates: selection.candidates,
+      selected_candidate_ids: ['a'],
+      auto_selected: false,
+    };
+    const request = { ...completed, selection_result: result };
+    expect(hasFinalAgentMessage(message, request)).toBe(false);
+    expect(
+      hasFinalAgentMessage({ ...message, selection: result }, request),
+    ).toBe(true);
+  });
+
   it('keeps the original attachment IDs on retry while selection and history catch up', () => {
     const selectionResult = {
       selection_id: selection.selection_id,

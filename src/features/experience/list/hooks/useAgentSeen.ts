@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useIsFetching } from '@tanstack/react-query';
+import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import { useAuthStore } from '@/store/useAuthStore';
 import { markAgentStatusSeen } from '../api/experienceAgentStatus';
 import {
@@ -12,6 +14,9 @@ export function useAgentSeen(id: string, visible: boolean) {
   const active =
     useAuthStore((s) => !!s.accessToken) && visible && /^\d+$/.test(id);
   const status = useAgentStatusStore((s) => s.byExperienceId[id]);
+  const fetchingStatuses = useIsFetching({
+    queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
+  });
   const marked = useRef<{ id: string; result?: AgentStatus } | null>(null);
 
   useEffect(() => {
@@ -27,7 +32,8 @@ export function useAgentSeen(id: string, visible: boolean) {
   }, [active, id]);
 
   useEffect(() => {
-    if (!active) return;
+    // 진입 전에 시작한 상태 조회가 늦게 도착해 같은 결과를 다시 확인하지 않도록 한다.
+    if (!active || (!status && fetchingStatuses > 0)) return;
     const result = status?.kind === 'working' ? undefined : status;
     if (
       marked.current?.id === id &&
@@ -46,5 +52,5 @@ export function useAgentSeen(id: string, visible: boolean) {
       .catch(() => {
         if (marked.current === mark) marked.current = null;
       });
-  }, [active, id, status]);
+  }, [active, id, status, fetchingStatuses]);
 }

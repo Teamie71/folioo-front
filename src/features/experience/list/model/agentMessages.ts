@@ -1,4 +1,8 @@
-import type { MessageItem, SelectionResult } from '@/api/ai/models';
+import type {
+  MessageItem,
+  RequestStateResponse,
+  SelectionResult,
+} from '@/api/ai/models';
 import type { AgentChatMessage } from '../components/ExperienceAgentConversation';
 import type {
   AgentMessageAttachment,
@@ -85,6 +89,21 @@ function messagesForTurn(
     }
   }
   return messages;
+}
+
+/** 이번 복원에서 받은 마지막 메시지에 요청의 최종 결과가 이미 포함돼 있는지 확인한다. */
+export function hasFinalAgentMessage(
+  message: MessageItem | undefined,
+  request: RequestStateResponse,
+) {
+  return (
+    message?.request_id === request.request_id &&
+    request.status !== 'running' &&
+    message.status === request.status &&
+    Boolean(message.ai_responses?.length) &&
+    (!request.selection_result ||
+      message.selection?.selection_id === request.selection_result.selection_id)
+  );
 }
 
 export function mergeAgentMessages(
