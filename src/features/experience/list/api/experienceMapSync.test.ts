@@ -1,3 +1,6 @@
+import { queryClient } from '@/lib/queryClient';
+import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { useAgentStatusStore } from '../model/agentStatusStore';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customInstance } from '@/lib/axios';
@@ -74,7 +77,9 @@ beforeEach(() => {
 afterEach(() => {
   setExperienceMapGuestMode(false);
   resetExperienceMapSync();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
+  useAgentStatusStore.getState().reset();
 });
 
 describe('experience map synchronization', () => {
@@ -247,6 +252,27 @@ describe('activity scoped revert', () => {
     expect(snapshot.activityMetaById['20'].revertibleRequestId).toBe('turn-b');
     expect(snapshot.experiences[0].blocks[0].text).toBe('v2');
   });
+  it('does not submit a revert for a locked activity', async () => {
+    await initialMap();
+    useAgentStatusStore.getState().start('10', 'busy');
+    await expect(revertAgentCommit('10', 'turn-a')).rejects.toThrow();
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('refreshes statuses and reloads the tree after an edit conflicts with an agent', async () => {
+    await initialMap();
+    const refresh = vi.spyOn(queryClient, 'invalidateQueries');
+    api
+      .mockRejectedValueOnce(failure(409, 'EXPERIENCE_MAP4094'))
+      .mockResolvedValueOnce(map(2));
+    await syncDeleteBlocks(['10']);
+    expect(refresh).toHaveBeenCalledWith({
+      queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
+    });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [409, 'EXPERIENCE_MAP4093'],
     [409, 'EXPERIENCE_MAP4094'],
@@ -254,6 +280,7 @@ describe('activity scoped revert', () => {
   ] as const)(
     'refreshes metadata without reporting success after %s %s',
     async (status, code) => {
+      const refresh = vi.spyOn(queryClient, 'invalidateQueries');
       await initialMap();
       api
         .mockRejectedValueOnce(failure(status, code))
@@ -262,6 +289,9 @@ describe('activity scoped revert', () => {
         message: '서버 안내',
         info: { status, code },
       });
+      expect(refresh).toHaveBeenCalledTimes(
+        code === 'EXPERIENCE_MAP4094' ? 1 : 0,
+      );
       expect(api).toHaveBeenCalledTimes(2);
       expect(
         onSnapshot.mock.calls[0][0].activityMetaById['10'].revertibleRequestId,

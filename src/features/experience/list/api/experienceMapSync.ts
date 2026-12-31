@@ -1,4 +1,9 @@
-import { experienceMapAiControllerRevert } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { queryClient } from '@/lib/queryClient';
+import { isActivityLocked } from '../model/agentStatusStore';
+import {
+  experienceMapAiControllerRevert,
+  getExperienceMapAiControllerGetActivityStatusesQueryKey,
+} from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import { agentHttpError, normalizeAgentError } from './experienceAgentError';
 import type { ConfirmedCommit } from './experienceAgentTurn';
 import { findBlock } from '../utils/blockTreeUtils';
@@ -211,11 +216,22 @@ function editVersions(
       };
 }
 
+function refreshLockedStatus(code?: string) {
+  if (code === 'EXPERIENCE_MAP4094')
+    void queryClient.invalidateQueries({
+      queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
+    });
+}
+
 async function write<T>(run: (snapshot: ListStateFromServer) => Promise<T>) {
   const epoch = generation;
   const snapshot = writeBase ?? (await fetchMap());
   writeBase = null;
-  const response = await run(snapshot);
+  const response = await run(snapshot).catch((cause) => {
+    if (epoch === generation)
+      refreshLockedStatus(normalizeAgentError(cause).info.code);
+    throw cause;
+  });
   if (epoch !== generation) throw new DOMException('Map reset', 'AbortError');
   return response;
 }
@@ -244,7 +260,10 @@ export function revertAgentCommit(activityId: string, requestId: string) {
       previous.reverted_request_id === requestId
     )
       return;
-    if (base.activityMetaById[activityId]?.revertibleRequestId !== requestId)
+    if (
+      isActivityLocked(activityId) ||
+      base.activityMetaById[activityId]?.revertibleRequestId !== requestId
+    )
       throw new Error('되돌릴 수 없는 요청입니다.');
     const epoch = generation;
     const response = await experienceMapAiControllerRevert({
@@ -252,6 +271,7 @@ export function revertAgentCommit(activityId: string, requestId: string) {
       request_id: requestId,
     }).catch(async (cause) => {
       const error = normalizeAgentError(cause);
+      if (epoch === generation) refreshLockedStatus(error.info.code);
       // 버전 충돌·잠금·만료 후 서버의 최신 되돌리기 가능 여부를 다시 확인한다.
       if (
         epoch === generation &&

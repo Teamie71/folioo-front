@@ -1,5 +1,6 @@
 'use client';
 
+import { blockActivityEdit } from '@/features/experience/list/model/agentStatusStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanOnScrollMode,
@@ -706,7 +707,13 @@ function ExperienceMapCanvasInner({
       }
 
       setActiveId(node.id);
-      if (node.editable) setEditingId(node.id);
+      if (
+        node.editable &&
+        !blockActivityEdit(
+          node.kind === 'experience' ? node.refId : node.experienceId,
+        )
+      )
+        setEditingId(node.id);
     },
     [
       blockSelectionMode,

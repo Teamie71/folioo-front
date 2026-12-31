@@ -1,3 +1,7 @@
+import {
+  blockActivityEdit,
+  useAgentStatusStore,
+} from '@/features/experience/list/model/agentStatusStore';
 import { saveRecoveryDraft } from '@/features/experience/list/api/recoveryDraft';
 import { create } from 'zustand/react';
 import { devtools } from 'zustand/middleware';
@@ -303,6 +307,22 @@ interface ExperienceListState {
   redo: () => void;
 }
 
+// 그룹 이동은 가능하므로 그룹·정렬 순서 변경은 비교에서 제외한다.
+function blockLockedHistoryEdit(from: Snapshot, to: Snapshot) {
+  return Object.entries(useAgentStatusStore.getState().byExperienceId).some(
+    ([id, status]) => {
+      if (status.kind !== 'working') return false;
+      const current = from.experiences.find((item) => item.id === id);
+      const target = to.experiences.find((item) => item.id === id);
+      return (
+        (current?.name !== target?.name ||
+          JSON.stringify(current?.blocks) !== JSON.stringify(target?.blocks)) &&
+        blockActivityEdit(id)
+      );
+    },
+  );
+}
+
 function snapshotOf(s: ExperienceListState): Snapshot {
   return {
     groups: s.groups,
@@ -447,7 +467,14 @@ export const useExperienceListStore = create<ExperienceListState>()(
               [groupId]: !s.collapsedGroups[groupId],
             },
           })),
-        openModal: (modal) => set({ modal }),
+        openModal: (modal) => {
+          if (
+            modal.type === 'experience-delete' &&
+            blockActivityEdit(modal.experienceId)
+          )
+            return;
+          set({ modal });
+        },
         closeModal: () => set({ modal: null }),
 
         selectExperience: (id) =>
@@ -532,6 +559,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         renameExperience: (id, name) => {
+          if (blockActivityEdit(id)) return;
           commit({
             experiences: get().experiences.map((e) =>
               e.id === id ? { ...e, name } : e,
@@ -617,6 +645,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         deleteExperience: (id) => {
+          if (blockActivityEdit(id)) return;
           const s = get();
           if (!s.experiences.some((experience) => experience.id === id)) return;
           const experiences = s.experiences.filter((e) => e.id !== id);
@@ -745,6 +774,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         updateBlockText: (experienceId, blockId, text) => {
+          if (blockActivityEdit(experienceId)) return;
           commit({
             experiences: get().experiences.map((e) =>
               e.id === experienceId
@@ -756,6 +786,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         splitBlockAt: (experienceId, blockId, leftText, sibling) => {
+          if (blockActivityEdit(experienceId)) return;
           const fullText = `${leftText}${sibling.text ?? ''}`;
           set((s) => ({
             experiences: s.experiences.map((e) =>
@@ -791,6 +822,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
           get().addSiblingBlocks(experienceId, targetBlockId, [newBlock]),
 
         addSiblingBlocks: (experienceId, targetBlockId, newBlocks) => {
+          if (blockActivityEdit(experienceId)) return;
           const experiences = get().experiences.map((e) =>
             e.id === experienceId
               ? {
@@ -817,6 +849,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         addSectionToExperience: (experienceId, block) => {
+          if (blockActivityEdit(experienceId)) return;
           commit({
             experiences: get().experiences.map((e) =>
               e.id === experienceId
@@ -840,6 +873,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
           get().addChildrenBlocks(experienceId, parentBlockId, [child]),
 
         addChildrenBlocks: (experienceId, parentBlockId, children) => {
+          if (blockActivityEdit(experienceId)) return;
           commit({
             experiences: get().experiences.map((e) =>
               e.id === experienceId
@@ -859,6 +893,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         deleteBlock: (experienceId, blockId) => {
+          if (blockActivityEdit(experienceId)) return;
           commit({
             experiences: get().experiences.map((e) =>
               e.id === experienceId
@@ -870,6 +905,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         moveBlock: (experienceId, draggedId, drop) => {
+          if (blockActivityEdit(experienceId)) return;
           const s = get();
           const exp = s.experiences.find((e) => e.id === experienceId);
           if (!exp) return;
@@ -892,6 +928,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         outdentBlock: (experienceId, blockId) => {
+          if (blockActivityEdit(experienceId)) return;
           const s = get();
           const exp = s.experiences.find((e) => e.id === experienceId);
           if (!exp) return;
@@ -922,6 +959,14 @@ export const useExperienceListStore = create<ExperienceListState>()(
           set((s) => {
             const next = { ...s.selectedBlockIds };
             for (const id of nodeIds) {
+              const parsed = parseMapNodeId(id);
+              if (
+                selected &&
+                parsed &&
+                parsed.kind !== 'group' &&
+                blockActivityEdit(parsed.experienceId)
+              )
+                continue;
               if (selected) next[id] = true;
               else delete next[id];
             }
@@ -942,7 +987,11 @@ export const useExperienceListStore = create<ExperienceListState>()(
           for (const nodeId of Object.keys(s.selectedBlockIds)) {
             const parsed = parseMapNodeId(nodeId);
             if (!parsed) continue;
-
+            if (
+              parsed.kind !== 'group' &&
+              blockActivityEdit(parsed.experienceId)
+            )
+              return;
             if (parsed.kind === 'group') {
               groupIds.add(parsed.groupId);
             } else if (parsed.kind === 'experience') {
@@ -1031,6 +1080,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
           if (s.past.length === 0) return;
           const current = snapshotOf(s);
           const prev = s.past[s.past.length - 1];
+          if (blockLockedHistoryEdit(current, prev)) return;
           set({
             ...prev,
             past: s.past.slice(0, -1),
@@ -1044,6 +1094,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
           if (s.future.length === 0) return;
           const current = snapshotOf(s);
           const next = s.future[0];
+          if (blockLockedHistoryEdit(current, next)) return;
           set({
             ...next,
             past: [...s.past, current],

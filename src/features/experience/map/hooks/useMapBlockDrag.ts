@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
+import { blockActivityEdit } from '@/features/experience/list/model/agentStatusStore';
 import {
   canDropAt,
   findBlockLocation,
@@ -47,10 +48,9 @@ export function useMapBlockDrag() {
   const dropTargetRef = useRef<MapDropTarget | null>(null);
   const ghostRef = useRef<ReturnType<typeof createMapDragGhost> | null>(null);
   const suppressClickRef = useRef(false);
-  const pressStartRef = useRef<(
-    node: MapLayoutNode,
-    event: React.PointerEvent<HTMLElement>,
-  ) => void>(() => {});
+  const pressStartRef = useRef<
+    (node: MapLayoutNode, event: React.PointerEvent<HTMLElement>) => void
+  >(() => {});
 
   useEffect(() => () => ghostRef.current?.remove(), []);
 
@@ -230,6 +230,7 @@ export function useMapBlockDrag() {
     source: HTMLElement,
     point: { x: number; y: number },
   ) => {
+    if (node.kind === 'block' && blockActivityEdit(node.experienceId)) return;
     ghostRef.current = createMapDragGhost(source, point.x, point.y);
     setDraggingId(node.id);
     let frameId: number | null = null;

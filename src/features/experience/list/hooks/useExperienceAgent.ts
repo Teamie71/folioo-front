@@ -30,7 +30,7 @@ import {
 import {
   agentAuth,
   consumeAgentTurnEvent,
-  createAgentReader,
+  getSessionAgentReader,
   isMatchingCommit,
   registerAgentReader,
   readAgentSelection,
@@ -52,6 +52,7 @@ import {
 } from '@/features/experience/list/model/agentSelection';
 import {
   AGENT_BUSY_MESSAGE,
+  useActivityLocked,
   useAgentStatusStore,
 } from '@/features/experience/list/model/agentStatusStore';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
@@ -59,7 +60,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 
 type AgentScope = {
-  reader: ReturnType<typeof createAgentReader>;
+  reader: ReturnType<typeof getSessionAgentReader>;
   controller: AbortController | null;
   observer?: AbortController;
   cancelController?: AbortController;
@@ -108,6 +109,7 @@ export function useExperienceAgent(
     () => ['experience-agent-messages', sessionVersion, blockId],
     [sessionVersion, blockId],
   );
+  const locked = useActivityLocked(blockId);
   const revertibleRequestId = useExperienceListStore((state) =>
     blockId ? state.activityMetaById[blockId]?.revertibleRequestId : null,
   );
@@ -135,11 +137,6 @@ export function useExperienceAgent(
   }>();
   const [error, setError] = useState<string | null>(null);
   const [liveTurns, setLiveTurns] = useState<LiveAgentTurns>({});
-  const readerRef = useRef<{
-    blockId: string;
-    sessionVersion: number;
-    reader: AgentScope['reader'];
-  } | null>(null);
   const scopeRef = useRef<AgentScope | null>(null);
 
   const applyHistory = useCallback(
@@ -158,11 +155,15 @@ export function useExperienceAgent(
       if (scope.selection)
         scope.retiredSelections.add(scope.selection.selection_id);
       scope.selection = selection;
+      if (blockId && scope.requestId)
+        useAgentStatusStore
+          .getState()
+          .setSelection(blockId, scope.requestId, selection?.selection_id);
       if (selection) setStoppableRequestId(selection.request_id);
       setActiveSelection(selection);
       setSelectionIssue(undefined);
     },
-    [],
+    [blockId],
   );
 
   const resetTurn = useCallback(
@@ -236,7 +237,7 @@ export function useExperienceAgent(
         const store = useAgentStatusStore.getState();
         if (cancelled) {
           if (store.byExperienceId[blockId]?.requestId === requestId)
-            store.clear(blockId);
+            store.clear(blockId, 'cancelled');
         } else {
           store.finish(blockId, requestId, failed ? 'error' : 'success');
         }
@@ -375,24 +376,11 @@ export function useExperienceAgent(
     setLiveTurns({});
     setItems(history ?? []);
     if (!blockId || !/^\d+$/.test(blockId) || !authenticated) {
-      readerRef.current = null;
       return;
     }
 
-    // Effect가 재실행돼도 같은 활동과 로그인 세션의 조회 티켓을 공유한다.
-    if (
-      readerRef.current?.blockId !== blockId ||
-      readerRef.current.sessionVersion !== sessionVersion
-    ) {
-      readerRef.current = {
-        blockId,
-        sessionVersion,
-        reader: createAgentReader(blockId),
-      };
-    }
-
     const scope: AgentScope = {
-      reader: readerRef.current.reader,
+      reader: getSessionAgentReader(queryClient, sessionVersion, blockId),
       controller: null,
       requestId: null,
       selection: null,
@@ -449,10 +437,32 @@ export function useExperienceAgent(
     const resume = () => {
       if (scope.requestId) void resumeRequest(scope, scope.requestId);
     };
+    // 다른 탭에서 시작한 작업을 상태 조회(편집 충돌 후 재조회 포함)가 먼저 발견한 경우.
+    const unsubscribe = useAgentStatusStore.subscribe((state, prev) => {
+      const status = state.byExperienceId[blockId];
+      const previous = prev.byExperienceId[blockId];
+      if (
+        previous?.kind === 'working' &&
+        previous.requestId === scope.requestId &&
+        status?.kind !== 'working' &&
+        !scope.controller
+      ) {
+        resume();
+        return;
+      }
+      if (
+        status?.kind === 'working' &&
+        status.requestId !== previous?.requestId &&
+        !scope.controller &&
+        !scope.requestId
+      )
+        void restore();
+    });
     void restore();
     window.addEventListener('online', resume);
     window.addEventListener('focus', resume);
     return () => {
+      unsubscribe();
       unregister();
       window.removeEventListener('online', resume);
       window.removeEventListener('focus', resume);
@@ -862,6 +872,7 @@ export function useExperienceAgent(
     last.reverted = true;
   } else if (
     blockId &&
+    !locked &&
     revertibleRequestId &&
     last?.role === 'assistant' &&
     last.id.startsWith(`${revertibleRequestId}:assistant:`)

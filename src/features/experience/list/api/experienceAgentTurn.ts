@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import {
   getMessagesApiV1ExperienceMapSessionsSessionIdMessagesGet as getMessages,
   getRequestStateApiV1ExperienceMapSessionsSessionIdRequestsRequestIdGet as getRequest,
@@ -95,8 +96,25 @@ export function createAgentReader(blockId: string) {
   };
 }
 
-// 사이드바에서 완료를 먼저 발견하면 열린 채팅의 조회 티켓을 재사용한다.
+// 상태 조회와 채팅 진입 사이에도 티켓을 공유한다. 로그아웃 시 쿼리 캐시와 함께 삭제된다.
+export function getSessionAgentReader(
+  client: QueryClient,
+  session: number,
+  blockId: string,
+) {
+  const key = ['experience-agent-reader', session, blockId];
+  const cached = client.getQueryData<ReturnType<typeof createAgentReader>>(key);
+  if (cached) return cached;
+  const reader = createAgentReader(blockId);
+  client.setQueryData(key, reader);
+  return reader;
+}
+
 const activeReaders = new Map<string, ReturnType<typeof createAgentReader>>();
+
+export function hasAgentReader(id: string) {
+  return activeReaders.has(id);
+}
 
 export function registerAgentReader(
   blockId: string,
@@ -125,8 +143,10 @@ export async function readCompletedCommit(
   blockId: string,
   requestId: string,
   signal: AbortSignal,
+  fallback?: ReturnType<typeof createAgentReader>,
 ) {
-  const reader = activeReaders.get(blockId) ?? createAgentReader(blockId);
+  const reader =
+    activeReaders.get(blockId) ?? fallback ?? createAgentReader(blockId);
   const state = await reader.request(requestId, signal);
   signal.throwIfAborted();
   if (

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import { WORKSPACE_ACTIVITY_PARAM } from '@/features/experience/workspace/model/workspaceView';
@@ -21,6 +22,11 @@ export function useExperienceAgentDeepLink(
   const selectExperience = useExperienceListStore(
     (state) => state.selectExperience,
   );
+  const requested = useAgentStatusStore((s) => s.requestedChatId);
+  useEffect(() => {
+    if (!onOpen) return;
+    return () => useAgentStatusStore.setState({ mobileChatId: null });
+  }, [onOpen]);
   const handledId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -38,4 +44,33 @@ export function useExperienceAgentDeepLink(
     selectExperience(blockId);
     onOpen?.(blockId);
   }, [accessToken, blockId, experiences, isLoading, onOpen, selectExperience]);
+
+  useEffect(() => {
+    if (!requested || !accessToken || isLoading) return;
+    if (!experiences.some((e) => e.id === requested)) {
+      useAgentStatusStore.setState({ requestedChatId: null });
+      return;
+    }
+    if (onOpen) {
+      onOpen(requested);
+      useAgentStatusStore.setState({
+        requestedChatId: null,
+        mobileChatId: requested,
+      });
+      return;
+    }
+    selectExperience(requested);
+    useExperienceListStore.setState({ agentOpen: true });
+    useAgentStatusStore.setState({ requestedChatId: null });
+    window.dispatchEvent(
+      new CustomEvent('experience-agent:focus', { detail: requested }),
+    );
+  }, [
+    requested,
+    accessToken,
+    isLoading,
+    experiences,
+    onOpen,
+    selectExperience,
+  ]);
 }

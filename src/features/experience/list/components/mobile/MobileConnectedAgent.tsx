@@ -1,13 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { useState } from 'react';
 import { ExperienceAgentMain } from '@/features/experience/list/components/ExperienceAgentMain';
-import { markAgentStatusSeen } from '@/features/experience/list/api/experienceAgentStatus';
+import { useAgentSeen } from '@/features/experience/list/hooks/useAgentSeen';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
 import { useAgentAttachments } from '@/features/experience/list/hooks/useAgentAttachments';
-import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -22,39 +19,10 @@ export function MobileConnectedAgent({ experienceId, view }: Props) {
   const sessionRestoreAttempted = useAuthStore(
     (state) => state.sessionRestoreAttempted,
   );
-  const status = useAgentStatusStore(
-    (state) => state.byExperienceId[experienceId],
-  );
-  const acknowledge = useAgentStatusStore((state) => state.acknowledge);
-  const queryClient = useQueryClient();
-  const markedRequestId = useRef<string | null>(null);
-  const markedOpen = useRef(false);
   const [input, setInput] = useState('');
   const attachments = useAgentAttachments(experienceId);
 
-  useEffect(() => {
-    if (!accessToken) return;
-    const terminal = status && status.kind !== 'working';
-    if (terminal && markedRequestId.current === status.requestId) return;
-    if (terminal) {
-      markedRequestId.current = status.requestId;
-    } else {
-      if (markedOpen.current) return;
-      markedOpen.current = true;
-    }
-    void markAgentStatusSeen(experienceId)
-      .then(() => {
-        if (!terminal) return;
-        acknowledge(experienceId, status.requestId);
-        void queryClient.invalidateQueries({
-          queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
-        });
-      })
-      .catch(() => {
-        if (terminal) markedRequestId.current = null;
-        else markedOpen.current = false;
-      });
-  }, [accessToken, status, experienceId, acknowledge, queryClient]);
+  useAgentSeen(experienceId, true);
 
   return (
     <ExperienceAgentMain

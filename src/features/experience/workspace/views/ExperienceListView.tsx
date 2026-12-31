@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  useActivityLocked,
+  blockActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
 import { useEffect } from 'react';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import { EditableLabel } from '@/features/experience/list/components/EditableLabel';
@@ -51,6 +55,7 @@ export function ExperienceListView() {
     selectedExperience ??
     (selection?.kind === 'group' ? undefined : firstExperience);
 
+  const locked = useActivityLocked(experience?.id);
   useEffect(() => {
     if (
       isContentLoading ||
@@ -117,12 +122,21 @@ export function ExperienceListView() {
 
   return (
     <div className={MAIN_SCROLL_CLS}>
-      <div className={CONTENT_CLS}>
+      <div
+        className={CONTENT_CLS}
+        onDoubleClickCapture={(event) => {
+          if (
+            event.target instanceof HTMLHeadingElement &&
+            event.target.tagName === 'H1'
+          )
+            blockActivityEdit(experience.id);
+        }}
+      >
         <EditableLabel
           as='h1'
           value={experience.name}
           placeholder={EXPERIENCE_NAME_PLACEHOLDER}
-          editable
+          editable={!locked}
           maxLength={20}
           onCommit={(next) => renameExperience(experience.id, next)}
           className='typo-h5 text-gray9 shrink-0'

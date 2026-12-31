@@ -256,39 +256,44 @@ export function ExperienceAgentConversation({
           );
         })}
         {activeSelection && (
-          <AgentResponseTurn
+          <div
+            className='flex flex-col gap-[12px]'
             key={`${activeSelection.selection.request_id}:${activeSelection.selection.selection_id}`}
-            selectionCard={{
-              title: `여러 개의 경험을 찾았어요.\n어떤 경험을 ${activeSelection.selection.activity_name}에 정리할까요?`,
-              description: getSelectionDescription(activeSelection),
-              options: activeSelection.selection.candidates.map(
-                ({ candidate_id, summary }) => ({
-                  id: candidate_id,
-                  label: summary,
-                }),
-              ),
-              disabled: stopping,
-              onSubmit: async (ids) => {
-                try {
-                  await activeSelection.onSubmit(
-                    activeSelection.selection.selection_id,
-                    ids,
-                  );
-                } catch (cause) {
-                  if (
-                    cause instanceof DOMException &&
-                    cause.name === 'AbortError'
-                  )
-                    return;
-                  onActionError?.(
-                    cause instanceof Error
-                      ? cause.message
-                      : '경험을 선택하지 못했어요.',
-                  );
-                }
-              },
-            }}
-          />
+          >
+            <AgentWorkingIndicator text={workingText} description={null} />
+            <AgentResponseTurn
+              selectionCard={{
+                title: `여러 개의 경험을 찾았어요.\n어떤 경험을 ${activeSelection.selection.activity_name}에 정리할까요?`,
+                description: getSelectionDescription(activeSelection),
+                options: activeSelection.selection.candidates.map(
+                  ({ candidate_id, summary }) => ({
+                    id: candidate_id,
+                    label: summary,
+                  }),
+                ),
+                disabled: stopping,
+                onSubmit: async (ids) => {
+                  try {
+                    await activeSelection.onSubmit(
+                      activeSelection.selection.selection_id,
+                      ids,
+                    );
+                  } catch (cause) {
+                    if (
+                      cause instanceof DOMException &&
+                      cause.name === 'AbortError'
+                    )
+                      return;
+                    onActionError?.(
+                      cause instanceof Error
+                        ? cause.message
+                        : '경험을 선택하지 못했어요.',
+                    );
+                  }
+                },
+              }}
+            />
+          </div>
         )}
         {notice && (
           <div role='status'>

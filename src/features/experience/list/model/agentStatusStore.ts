@@ -1,3 +1,4 @@
+import type { SyntheticEvent } from 'react';
 import { create } from 'zustand/react';
 import type { ActivityStatusResDTO } from '@/api/models/activityStatusResDTO';
 
@@ -7,39 +8,53 @@ export const AGENT_BUSY_MESSAGE =
 export type AgentStatus = {
   kind: 'working' | 'success' | 'error';
   requestId: string;
+  // BE는 선택 대기도 running으로 내려준다. 카드 식별자는 AI 응답에서만 얻는다.
+  selectionId?: string;
 };
 
+type Statuses = Record<string, AgentStatus>;
+
 type AgentStatusState = {
-  byExperienceId: Record<string, AgentStatus>;
+  byExperienceId: Statuses;
   acknowledgedRequestIds: Record<string, string>;
   locallyStartedRequestIds: Record<string, string>;
   reservedExperienceId: string | null;
+  blockedEdit: { id: string; status: AgentStatus } | null;
+  viewingId: string | null;
+  requestedChatId: string | null;
+  mobileChatId: string | null;
   reset: () => void;
   reserve: (experienceId: string) => boolean;
   release: (experienceId: string) => void;
   start: (experienceId: string, requestId: string) => void;
+  setSelection: (id: string, requestId: string, selectionId?: string) => void;
   finish: (
     experienceId: string,
     requestId: string,
     kind: 'success' | 'error',
   ) => void;
-  clear: (experienceId: string) => void;
+  clear: (experienceId: string, reason?: 'seen' | 'cancelled') => void;
   acknowledge: (experienceId: string, requestId: string) => void;
-  syncFromServer: (statuses: ActivityStatusResDTO[]) => void;
+  syncFromServer: (
+    statuses: ActivityStatusResDTO[],
+    atFetch?: Statuses,
+  ) => void;
 };
 
-export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
+const initial = () => ({
   byExperienceId: {},
   acknowledgedRequestIds: {},
   locallyStartedRequestIds: {},
   reservedExperienceId: null,
-  reset: () =>
-    set({
-      byExperienceId: {},
-      acknowledgedRequestIds: {},
-      locallyStartedRequestIds: {},
-      reservedExperienceId: null,
-    }),
+  blockedEdit: null,
+  viewingId: null,
+  requestedChatId: null,
+  mobileChatId: null,
+});
+
+export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
+  ...initial(),
+  reset: () => set(initial()),
   reserve: (experienceId) => {
     const state = get();
     if (
@@ -58,125 +73,147 @@ export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
         ? { reservedExperienceId: null }
         : state,
     ),
-  start: (experienceId, requestId) => {
+  start: (id, requestId) => {
     set((state) => {
       const acknowledgedRequestIds = { ...state.acknowledgedRequestIds };
-      delete acknowledgedRequestIds[experienceId];
+      delete acknowledgedRequestIds[id];
       return {
         acknowledgedRequestIds,
         locallyStartedRequestIds: {
           ...state.locallyStartedRequestIds,
-          [experienceId]: requestId,
+          [id]: requestId,
         },
         byExperienceId: {
           ...state.byExperienceId,
-          [experienceId]: { kind: 'working', requestId },
+          [id]: { kind: 'working', requestId },
         },
       };
     });
   },
-  finish: (experienceId, requestId, kind) =>
+  setSelection: (id, requestId, selectionId) =>
     set((state) => {
-      const current = state.byExperienceId[experienceId];
-      if (current?.kind !== 'working' || current.requestId !== requestId)
+      const current = state.byExperienceId[id];
+      if (
+        current?.kind !== 'working' ||
+        current.requestId !== requestId ||
+        current.selectionId === selectionId
+      )
         return state;
-      if (state.acknowledgedRequestIds[experienceId] === requestId) {
-        const next = { ...state.byExperienceId };
-        delete next[experienceId];
-        return { byExperienceId: next };
-      }
       return {
         byExperienceId: {
           ...state.byExperienceId,
-          [experienceId]: { kind, requestId },
+          [id]: { ...current, selectionId },
         },
       };
     }),
-  clear: (experienceId) =>
+  finish: (id, requestId, kind) =>
     set((state) => {
-      if (!state.byExperienceId[experienceId]) return state;
-      const next = { ...state.byExperienceId };
-      const locallyStartedRequestIds = { ...state.locallyStartedRequestIds };
-      delete next[experienceId];
-      delete locallyStartedRequestIds[experienceId];
-      return { byExperienceId: next, locallyStartedRequestIds };
-    }),
-  acknowledge: (experienceId, requestId) =>
-    set((state) => {
-      const current = state.byExperienceId[experienceId];
-      if (
-        !current ||
-        current.kind === 'working' ||
-        current.requestId !== requestId
-      )
+      const current = state.byExperienceId[id];
+      if (current?.kind !== 'working' || current.requestId !== requestId)
         return state;
+      const local = { ...state.locallyStartedRequestIds };
+      delete local[id];
+      return {
+        byExperienceId: { ...state.byExperienceId, [id]: { kind, requestId } },
+        locallyStartedRequestIds: local,
+      };
+    }),
+  clear: (id, reason) =>
+    set((state) => {
+      const current = state.byExperienceId[id];
+      if (!current) return state;
       const next = { ...state.byExperienceId };
-      delete next[experienceId];
+      const local = { ...state.locallyStartedRequestIds };
+      delete next[id];
+      delete local[id];
       return {
         byExperienceId: next,
-        acknowledgedRequestIds: {
-          ...state.acknowledgedRequestIds,
-          [experienceId]: current.requestId,
-        },
+        locallyStartedRequestIds: local,
+        // 조회 실패로 로컬 표시만 해제한 경우에는 다음 조회에서 다시 복구할 수 있다.
+        acknowledgedRequestIds: reason
+          ? { ...state.acknowledgedRequestIds, [id]: current.requestId }
+          : state.acknowledgedRequestIds,
       };
     }),
-  syncFromServer: (statuses) =>
+  acknowledge: (id, requestId) => {
+    const current = get().byExperienceId[id];
+    if (current?.kind !== 'working' && current?.requestId === requestId)
+      get().clear(id, 'seen');
+  },
+  syncFromServer: (statuses, atFetch) =>
     set((state) => {
-      const next: Record<string, AgentStatus> = {};
-      const locallyStartedRequestIds = { ...state.locallyStartedRequestIds };
-      const serverById = new Map(statuses.map((item) => [item.block_id, item]));
-      for (const [experienceId, current] of Object.entries(
-        state.byExperienceId,
-      )) {
-        const server = serverById.get(experienceId);
-        // 티켓 발급 직후 이전 요청이 조회되면 새 작업의 표시를 유지한다.
-        if (
-          locallyStartedRequestIds[experienceId] === current.requestId &&
-          (!server || server.request_id !== current.requestId)
-        )
-          next[experienceId] = current;
-      }
-      for (const item of statuses) {
-        const current = state.byExperienceId[item.block_id];
-        if (next[item.block_id]) continue;
-        if (locallyStartedRequestIds[item.block_id] === item.request_id)
-          delete locallyStartedRequestIds[item.block_id];
-        if (
-          current?.requestId === item.request_id &&
-          current.kind !== 'working' &&
-          item.status === 'running'
-        ) {
-          next[item.block_id] = current;
+      const next = { ...state.byExperienceId };
+      const local = { ...state.locallyStartedRequestIds };
+      const seen = { ...state.acknowledgedRequestIds };
+      const rows = new Map(statuses.map((row) => [row.block_id, row]));
+      for (const id of new Set([...Object.keys(next), ...rows.keys()])) {
+        const current = next[id];
+        // GET 시작 이후 SSE, 중지, 재시도 또는 seen으로 바뀐 활동에는 늦은 응답을 적용하지 않는다.
+        if (atFetch && atFetch[id] !== current) continue;
+        const row = rows.get(id);
+        if (local[id] && row?.request_id !== local[id]) continue;
+        if (!row) {
+          delete next[id];
           continue;
         }
-        if (item.status === 'running') {
-          next[item.block_id] = {
-            kind: 'working',
-            requestId: item.request_id,
-          };
-        } else if (
-          !item.seen &&
-          state.acknowledgedRequestIds[item.block_id] !== item.request_id &&
-          (item.status === 'completed' || item.status === 'failed')
-        ) {
-          next[item.block_id] = {
-            kind: item.status === 'completed' ? 'success' : 'error',
-            requestId: item.request_id,
-          };
+        const requestId = row.request_id;
+        if (seen[id] === requestId) continue;
+        delete local[id];
+        if (
+          current?.requestId === requestId &&
+          current.kind !== 'working' &&
+          row.status === 'running'
+        )
+          continue;
+        if (row.status === 'running') {
+          if (current?.requestId !== requestId)
+            next[id] = { kind: 'working', requestId };
+        } else if (row.seen || row.status === 'cancelled') {
+          seen[id] = requestId;
+          delete next[id];
+        } else {
+          const kind = row.status === 'completed' ? 'success' : 'error';
+          if (current?.requestId !== requestId || current.kind !== kind)
+            next[id] = { kind, requestId };
         }
       }
-      const before = state.byExperienceId;
-      if (
-        Object.keys(before).length === Object.keys(next).length &&
-        Object.entries(next).every(
-          ([id, status]) =>
-            before[id]?.kind === status.kind &&
-            before[id]?.requestId === status.requestId,
-        ) &&
-        Object.keys(locallyStartedRequestIds).length ===
-          Object.keys(state.locallyStartedRequestIds).length
-      )
-        return state;
-      return { byExperienceId: next, locallyStartedRequestIds };
+      return {
+        byExperienceId: next,
+        locallyStartedRequestIds: local,
+        acknowledgedRequestIds: seen,
+      };
     }),
 }));
+
+export function isActivityLocked(id: string | null | undefined) {
+  return (
+    !!id &&
+    useAgentStatusStore.getState().byExperienceId[id]?.kind === 'working'
+  );
+}
+
+/** 실제 편집 요청에만 사용한다. 조회·탐색 중에는 알림을 띄우지 않는다. */
+export function blockActivityEdit(id: string | null | undefined) {
+  if (!id) return false;
+  const { byExperienceId, blockedEdit } = useAgentStatusStore.getState();
+  const status = byExperienceId[id];
+  if (status?.kind !== 'working') return false;
+  if (blockedEdit?.status !== status)
+    useAgentStatusStore.setState({ blockedEdit: { id, status } });
+  return true;
+}
+
+// 편집 전용 버튼은 메뉴가 열리거나 드래그가 시작되기 전에 차단한다.
+export function guardActivityEdit(id: string | undefined | null) {
+  return (event: SyntheticEvent) => {
+    if (!blockActivityEdit(id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+}
+
+export function useActivityLocked(id: string | null | undefined) {
+  return useAgentStatusStore(
+    (s) => !!id && s.byExperienceId[id]?.kind === 'working',
+  );
+}

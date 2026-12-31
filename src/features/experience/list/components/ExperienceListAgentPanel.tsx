@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/utils/utils';
 import { ListChevronIcon } from '@/components/icons/ListChevronIcon';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
@@ -16,6 +15,7 @@ import {
   AGENT_PANEL_MODE,
   type AgentPanelMode,
 } from '@/features/experience/list/constants';
+import { useAgentSeen } from '@/features/experience/list/hooks/useAgentSeen';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
 import {
   useAgentAttachments,
@@ -25,8 +25,6 @@ import type { WorkspaceView } from '@/features/experience/workspace/model/worksp
 import type { Experience } from '@/features/experience/list/types';
 import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { markAgentStatusSeen } from '@/features/experience/list/api/experienceAgentStatus';
-import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import Image from 'next/image';
 import { KakaoMoveModal } from './KakaoMoveModal';
 import { HoverTooltip } from '@/components/HoverTooltip';
@@ -96,47 +94,11 @@ function ConnectedAgent({
   attachments: AgentAttachmentControls;
 }) {
   const agent = useExperienceAgent(experienceId, view);
-  const status = useAgentStatusStore(
-    (state) => state.byExperienceId[experienceId],
-  );
-  const acknowledge = useAgentStatusStore((state) => state.acknowledge);
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionRestoreAttempted = useAuthStore(
     (state) => state.sessionRestoreAttempted,
   );
-  const queryClient = useQueryClient();
-  const markedOpen = useRef(false);
-  const markedRequestId = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) {
-      markedOpen.current = false;
-      return;
-    }
-    if (!accessToken) return;
-    const terminal = status && status.kind !== 'working';
-    if (terminal) {
-      if (markedRequestId.current === status.requestId) return;
-      markedRequestId.current = status.requestId;
-      markedOpen.current = true;
-    } else {
-      if (markedOpen.current) return;
-      markedOpen.current = true;
-    }
-    void markAgentStatusSeen(experienceId)
-      .then(() => {
-        if (terminal) {
-          acknowledge(experienceId, status.requestId);
-          void queryClient.invalidateQueries({
-            queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
-          });
-        }
-      })
-      .catch(() => {
-        if (terminal) markedRequestId.current = null;
-        else markedOpen.current = false;
-      });
-  }, [visible, accessToken, status, acknowledge, experienceId, queryClient]);
+  useAgentSeen(experienceId, visible);
 
   return (
     <ExperienceAgentMain

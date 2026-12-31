@@ -2,6 +2,7 @@
 
 import { ExperienceSaveNotice } from '@/features/experience/list/components/ExperienceSaveNotice';
 import { useCallback, useEffect, useState } from 'react';
+import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import { MobileExperienceListGroup } from '@/features/experience/list/components/mobile/MobileExperienceListGroup';
 import { MobileExperienceListModals } from '@/features/experience/list/components/mobile/MobileExperienceListModals';
@@ -47,6 +48,7 @@ export default function ExperienceListClientMobile() {
   useExperienceAgentDeepLink(isLoading, openDetail);
 
   const closeDetail = useCallback(() => {
+    useAgentStatusStore.setState({ mobileChatId: null });
     setDetailExperienceId(null);
   }, []);
 

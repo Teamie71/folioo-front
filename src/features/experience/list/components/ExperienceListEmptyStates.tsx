@@ -1,5 +1,6 @@
 'use client';
 
+import { guardActivityEdit } from '@/features/experience/list/model/agentStatusStore';
 import { CommonButton } from '@/components/CommonButton';
 import { cn } from '@/utils/utils';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
@@ -49,7 +50,13 @@ export function EmptyExperienceState({
         className,
       )}
     >
-      <div className='flex flex-col items-center gap-[24px]'>
+      <div
+        className='flex flex-col items-center gap-[24px]'
+        onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest('button'))
+            guardActivityEdit(experienceId)(event);
+        }}
+      >
         <p className={emptyMessageCls}>
           아직 이 활동 안에 정리된 블록이 없어요.
         </p>
