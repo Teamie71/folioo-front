@@ -92,11 +92,13 @@ export function ExperienceAgentMain({
       conversation.notice ||
       conversation.failure),
   );
-  const [sentOnce, setSentOnce] = useState(false);
-  const docked = sentOnce || hasConversation || Boolean(effectiveLoadError);
+  const [sentCount, setSentCount] = useState(0);
+  const docked =
+    sentCount > 0 || hasConversation || Boolean(effectiveLoadError);
 
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const scrollContainer = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLDivElement>(null);
   const composerBeforeDock = useRef<DOMRect | null>(null);
   const [composerHeight, setComposerHeight] = useState(48);
@@ -142,6 +144,27 @@ export function ExperienceAgentMain({
       );
     else onAttachmentChange?.(null);
   };
+
+  const selection =
+    historyLoading || effectiveLoadError
+      ? undefined
+      : conversation?.activeSelection?.selection;
+
+  // 전송이 수락되고 새 말풍선이 렌더링된 뒤 한 번만 하단으로 이동한다.
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (container && sentCount > 0) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [sentCount]);
+
+  // 같은 카드를 다시 조회해도 사용자가 옮긴 스크롤 위치는 유지한다.
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (container && selection?.selection_id) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [selection?.request_id, selection?.selection_id]);
 
   useLayoutEffect(() => {
     if (!docked || !composerBeforeDock.current || !composer.current) return;
@@ -189,8 +212,8 @@ export function ExperienceAgentMain({
         if (!docked) {
           composerBeforeDock.current =
             composer.current?.getBoundingClientRect() ?? null;
-          setSentOnce(true);
         }
+        setSentCount((count) => count + 1);
         onInputChange('');
         clearAttachments();
       };
@@ -219,14 +242,19 @@ export function ExperienceAgentMain({
     return <ExperienceAgentSkeleton mobile={mobile} />;
   }
 
+  const dockedSpace = composerHeight + 44;
+  // 선택 카드의 하단 그림자가 보이도록 스크롤 여백은 유지하고 배경만 줄인다.
+  const backdropHeight = selection ? dockedSpace - 8 : dockedSpace;
+
   return (
     <div
+      ref={scrollContainer}
       className={`${styles.mainScroll} ${styles.contentFadeIn} flex min-h-0 flex-1 flex-col overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
       style={{
         paddingBottom: docked
           ? mobile
-            ? `calc(${composerHeight + 44}px + env(safe-area-inset-bottom))`
-            : composerHeight + 44
+            ? `calc(${dockedSpace}px + env(safe-area-inset-bottom))`
+            : dockedSpace
           : 32,
       }}
       data-agent-main
@@ -303,8 +331,8 @@ export function ExperienceAgentMain({
           className={`${styles.dockedComposerBackdrop} ${mobile ? styles.mobileDockedComposerBackdrop : ''}`}
           style={{
             height: mobile
-              ? `calc(${composerHeight + 44}px + env(safe-area-inset-bottom))`
-              : composerHeight + 44,
+              ? `calc(${backdropHeight}px + env(safe-area-inset-bottom))`
+              : backdropHeight,
           }}
         />
       )}
