@@ -6,7 +6,6 @@ import { getExperienceMapControllerGetMapQueryKey } from '@/api/endpoints/experi
 import { useTemplateControllerGetTemplates } from '@/api/endpoints/template/template';
 import { setTemplateCatalog } from '@/features/experience/list/api/templateCatalog';
 import { normalizeAgentError } from '@/features/experience/list/api/experienceAgentError';
-import type { AgentErrorStateProps } from '@/features/experience/list/components/agent/AgentErrorState';
 import {
   loadExperienceMap,
   resetExperienceMapSync,
@@ -109,33 +108,25 @@ export function useExperienceMap() {
     syncImportGuestDraft(draft);
   }, [isGuest, sessionExpired, mapLoaded]);
 
-  // 재조회 중에도 오류 화면을 유지해 버튼의 로딩 상태를 보여준다.
-  const [listLoadError, setListLoadError] =
-    useState<Pick<AgentErrorStateProps, 'message' | 'onRetry'>>();
   useEffect(() => {
-    if (isSuccess || isGuest || sessionExpired) {
-      setListLoadError(undefined);
-      return;
-    }
-    if (!isLoadingError) return;
+    if (!isLoadingError || isGuest || sessionExpired) return;
     console.error('[experience-map] 맵 조회 실패', error);
     setContentLoading(false);
-    const failure = normalizeAgentError(error);
-    setListLoadError({
-      message: failure.source === 'http' ? failure.message : undefined,
-      onRetry: async () => {
-        await refetch({ cancelRefetch: false });
-      },
-    });
-  }, [
-    error,
-    isLoadingError,
-    isSuccess,
-    isGuest,
-    sessionExpired,
-    refetch,
-    setContentLoading,
-  ]);
+  }, [error, isLoadingError, isGuest, sessionExpired, setContentLoading]);
+
+  // 첫 조회를 재시도하면 Query의 error가 잠시 비워지므로 버튼과 문구를 유지한다.
+  const [retryError, setRetryError] = useState<Error | null>(null);
+  const loadError = isLoadingError ? error : retryError;
+  const failure = loadError ? normalizeAgentError(loadError) : undefined;
+
+  const retryLoad = async () => {
+    setRetryError(loadError);
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      setRetryError(null);
+    }
+  };
 
   useEffect(() => {
     if (!templates.error) return;
@@ -150,6 +141,11 @@ export function useExperienceMap() {
     isLoading: isContentLoading,
     error: error ?? syncError,
     listLoadError:
-      seeded || isGuest || sessionExpired ? undefined : listLoadError,
+      seeded || isGuest || sessionExpired || !failure
+        ? undefined
+        : {
+            message: failure.source === 'http' ? failure.message : undefined,
+            onRetry: retryLoad,
+          },
   };
 }
