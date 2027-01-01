@@ -10,8 +10,8 @@ import {
   loadExperienceMap,
   resetExperienceMapSync,
   setExperienceMapGuestMode,
-  syncImportGuestDraft,
 } from '@/features/experience/list/api/experienceMapSync';
+import { importGuestDraft } from '@/features/experience/list/api/guestAgentDraft';
 import { createGuestSeed } from '@/features/experience/list/api/guestSeed';
 import {
   clearGuestDraft,
@@ -100,13 +100,13 @@ export function useExperienceMap() {
    */
   const mapLoaded = isSuccess && !isContentLoading;
   useEffect(() => {
-    if (isGuest || sessionExpired || !mapLoaded) return;
+    if (!accessToken || sessionExpired || !mapLoaded) return;
     const draft = readGuestDraft();
     if (!draft) return;
     // 한 번만 시도한다. 실패해도 다시 시도하지 않는다. (중복 생성 방지)
     clearGuestDraft();
-    syncImportGuestDraft(draft);
-  }, [isGuest, sessionExpired, mapLoaded]);
+    void importGuestDraft(draft);
+  }, [accessToken, sessionExpired, mapLoaded]);
 
   useEffect(() => {
     if (!isLoadingError || isGuest || sessionExpired) return;

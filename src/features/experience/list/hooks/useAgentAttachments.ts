@@ -1,7 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/useAuthStore';
+import {
+  agentDraftKey,
+  saveGuestAgentDraft,
+  type ReturningAgentDraft,
+} from '../api/guestAgentDraft';
 import {
   AgentAttachmentUploadError,
   uploadAgentAttachment,
@@ -28,8 +34,20 @@ type Drafts = {
   byActivity: Record<string, AgentAttachmentDraft[]>;
 };
 
-export function useAgentAttachments(activityId: string | undefined) {
+export function useAgentAttachments(
+  activityId: string | undefined,
+  onInputChange: (text: string) => void,
+) {
+  const client = useQueryClient();
   const sessionVersion = useAuthStore((state) => state.sessionVersion);
+  const { data: returning } = useQuery<ReturningAgentDraft | null>({
+    queryKey: agentDraftKey(sessionVersion, activityId),
+    queryFn: skipToken,
+  });
+  const [restoreError, setRestoreError] = useState<{
+    id: string;
+    session: number;
+  }>();
   const [drafts, setDrafts] = useState<Drafts>(() => ({
     sessionVersion,
     byActivity: {},
@@ -130,7 +148,12 @@ export function useAgentAttachments(activityId: string | undefined) {
   }
 
   function addFiles(files: readonly File[], onUploadError?: () => void) {
-    if (!activityId || !useAuthStore.getState().accessToken)
+    const auth = useAuthStore.getState();
+    if (
+      !activityId ||
+      auth.sessionExpired ||
+      auth.sessionVersion !== sessionVersion
+    )
       return UPLOAD_ERROR;
     const { valid, notice, hasEmptyFile } = splitAgentFiles(
       files,
@@ -141,12 +164,31 @@ export function useAgentAttachments(activityId: string | undefined) {
       name: file.name,
       size: file.size,
       file,
-      status: 'uploading' as const,
+      status: auth.accessToken ? ('uploading' as const) : ('local' as const),
     }));
     if (entries.length) update((items) => [...items, ...entries]);
-    for (const entry of entries) void upload(entry, onUploadError);
+    if (auth.accessToken)
+      for (const entry of entries) void upload(entry, onUploadError);
     return notice || (hasEmptyFile ? UPLOAD_ERROR : '');
   }
+
+  // 로그인 후 새 활동에 초안만 복원한다. 실제 전송은 사용자가 다시 요청한다.
+  const restoreDraft = useEffectEvent(() => {
+    if (!activityId || !returning || !useAuthStore.getState().accessToken)
+      return;
+    const key = agentDraftKey(sessionVersion, activityId);
+    if (client.getQueryData(key) !== returning) return;
+    client.setQueryData(key, null);
+    onInputChange(returning.text);
+    const report = () =>
+      setRestoreError({ id: activityId, session: sessionVersion });
+    if (!returning.files || addFiles(returning.files, report)) report();
+  });
+  useEffect(() => {
+    if (!returning) return;
+    const timer = window.setTimeout(restoreDraft, 0);
+    return () => window.clearTimeout(timer);
+  }, [returning]);
 
   function retry(key: string) {
     const item = currentFiles().find((entry) => entry.key === key);
@@ -232,7 +274,10 @@ export function useAgentAttachments(activityId: string | undefined) {
       id: item.key,
       name: item.name,
       size: item.size,
-      status: item.status === 'ready' ? 'default' : item.status,
+      status:
+        item.status === 'ready' || item.status === 'local'
+          ? 'default'
+          : item.status,
       ...(item.status === 'error' && {
         statusText: item.message,
         onRetry: () => retry(item.key),
@@ -248,14 +293,34 @@ export function useAgentAttachments(activityId: string | undefined) {
         onAccepted: () => void,
       ) => {
         const selectedIds = new Set(selected.map((file) => file.id));
-        const ready = readyAgentAttachments(
-          files.filter((file) => selectedIds.has(file.key)),
-        );
+        const chosen = files.filter((file) => selectedIds.has(file.key));
+        const auth = useAuthStore.getState();
+        if (
+          !activityId ||
+          auth.sessionVersion !== sessionVersion ||
+          auth.sessionExpired
+        )
+          return Promise.reject(
+            new DOMException('Session changed', 'AbortError'),
+          );
+        if (!auth.accessToken)
+          return saveGuestAgentDraft(
+            activityId,
+            text,
+            chosen.flatMap((item) =>
+              item.status === 'local' ? [item.file] : [],
+            ),
+          );
+        const ready = readyAgentAttachments(chosen);
         return send(text, ready, onAccepted);
       },
     };
   }
-  return { composerProps };
+  const actionError =
+    restoreError?.id === activityId && restoreError?.session === sessionVersion
+      ? { action: '업로드', onDismiss: () => setRestoreError(undefined) }
+      : undefined;
+  return { composerProps, actionError };
 }
 
 export type AgentAttachmentControls = ReturnType<typeof useAgentAttachments>;

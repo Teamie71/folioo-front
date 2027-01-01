@@ -1,6 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { LoginRequiredModal } from '@/components/LoginRequiredModal';
 import styles from '@/styles/experience-agent.module.css';
 import {
   ExperienceAgentConversation,
@@ -85,6 +87,22 @@ export function ExperienceAgentMain({
   mobile = false,
 }: Props) {
   const accessToken = useAuthStore((state) => state.accessToken);
+  const guest = useAuthStore(
+    (state) =>
+      state.sessionRestoreAttempted &&
+      !state.accessToken &&
+      !state.sessionExpired,
+  );
+  const router = useRouter();
+  const [loginRequired, setLoginRequired] = useState(false);
+  useEffect(() => {
+    if (!loginRequired || !guest) return;
+    const timer = window.setTimeout(() => {
+      const returnTo = window.location.pathname + window.location.search;
+      router.push(`/login?redirect_to=${encodeURIComponent(returnTo)}`);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [guest, loginRequired, router]);
   const [submitting, setSubmitting] = useState(false);
   const sendInFlight = useRef(false);
 
@@ -217,9 +235,8 @@ export function ExperienceAgentMain({
     (item) => item.status === 'uploading',
   );
   const canSend = Boolean(
-    accessToken &&
-    ready &&
-    (onSendFiles || onSend) &&
+    (guest ? onSendFiles : accessToken && ready && (onSendFiles || onSend)) &&
+    !loginRequired &&
     !isWorking &&
     !submitting &&
     !hasUploading &&
@@ -244,6 +261,7 @@ export function ExperienceAgentMain({
       };
       if (onSendFiles) {
         await onSendFiles(input, resolvedAttachments, onAccepted);
+        if (guest) setLoginRequired(true);
       } else if (onSend) {
         await onSend(
           input,
@@ -369,6 +387,13 @@ export function ExperienceAgentMain({
           message={toast.message}
           anchor={composer}
           onDismiss={toast.onDismiss}
+        />
+      )}
+
+      {guest && (
+        <LoginRequiredModal
+          open={loginRequired}
+          onOpenChange={setLoginRequired}
         />
       )}
 

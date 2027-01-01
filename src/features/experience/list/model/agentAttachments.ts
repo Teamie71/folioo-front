@@ -41,7 +41,7 @@ export type AgentAttachmentDraft = {
   name: string;
   size?: number;
 } & (
-  | { status: 'uploading'; file: File }
+  | { status: 'local' | 'uploading'; file: File }
   | { status: 'ready'; attachment: ReadyAgentAttachment }
   | {
       status: 'error';

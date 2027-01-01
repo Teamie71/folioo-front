@@ -25,18 +25,19 @@ export function MobileConnectedAgent({
     (state) => state.sessionRestoreAttempted,
   );
   const [input, setInput] = useAgentTextDraft(experienceId);
-  const attachments = useAgentAttachments(experienceId);
+  const attachments = useAgentAttachments(experienceId, setInput);
 
   useAgentSeen(experienceId, true);
 
   return (
     <ExperienceAgentMain
       mobile
-      conversation={
-        sheetReady
-          ? agent.conversation
-          : { ...agent.conversation, actionError: undefined }
-      }
+      conversation={{
+        ...agent.conversation,
+        actionError: sheetReady
+          ? (attachments.actionError ?? agent.conversation.actionError)
+          : undefined,
+      }}
       input={input}
       onInputChange={setInput}
       {...attachments.composerProps(agent.send)}

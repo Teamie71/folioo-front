@@ -520,7 +520,7 @@ export function syncImportGuestDraft(draft: {
   groups: Group[];
   experiences: Experience[];
 }) {
-  enqueue(async () => {
+  return enqueue(async () => {
     // 서버의 미분류 그룹으로 임시 미분류의 활동을 옮겨 붙인다.
     const serverState = await fetchMap();
     const serverUnclassifiedId = serverState.groups.find(

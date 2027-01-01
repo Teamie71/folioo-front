@@ -105,7 +105,13 @@ function ConnectedAgent({
 
   return (
     <ExperienceAgentMain
-      conversation={conversationOverride ?? agent.conversation}
+      conversation={
+        conversationOverride ?? {
+          ...agent.conversation,
+          actionError:
+            attachments.actionError ?? agent.conversation.actionError,
+        }
+      }
       input={input}
       onInputChange={onInputChange}
       {...attachments.composerProps(agent.send)}
@@ -229,7 +235,7 @@ export function ExperienceListAgentPanel({
       : undefined;
   const showInitialSkeleton = !sessionRestoreAttempted || isContentLoading;
   const [input, onInputChange] = useAgentTextDraft(experience?.id);
-  const attachments = useAgentAttachments(experience?.id);
+  const attachments = useAgentAttachments(experience?.id, onInputChange);
   const [panelWidth, setPanelWidth] = useState(PANEL_MIN_WIDTH);
   const reduceMotion = useReducedMotion();
   const [isResizing, setIsResizing] = useState(false);

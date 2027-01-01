@@ -331,6 +331,7 @@ describe('agent attachment draft', () => {
         attachment: { attachmentId: 'later-completed', name: 'first.txt' },
       },
       { key: 'pending', name: 'pending.md', status: 'uploading', file },
+      { key: 'guest', name: 'guest.md', status: 'local', file },
       {
         key: 'error',
         name: 'error.md',
