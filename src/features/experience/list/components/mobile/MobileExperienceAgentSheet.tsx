@@ -32,7 +32,8 @@ export function MobileExperienceAgentSheet({
   const [snap, setSnap] = useState<Snap>('half');
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [entered, setEntered] = useState(false);
+  const [phase, setPhase] = useState<'closed' | 'entering' | 'open'>('closed');
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   const startYRef = useRef(0);
   const startDragYRef = useRef(0);
@@ -47,17 +48,33 @@ export function MobileExperienceAgentSheet({
   }, [snap]);
 
   useEffect(() => {
-    if (!open) {
-      setEntered(false);
+    if (!open) return;
+    const id = requestAnimationFrame(() => setPhase('entering'));
+    return () => {
+      cancelAnimationFrame(id);
+      setPhase('closed');
       setDragY(0);
       dragYRef.current = 0;
       setSnap('half');
       snapRef.current = 'half';
-      return;
-    }
-    const id = requestAnimationFrame(() => setEntered(true));
-    return () => cancelAnimationFrame(id);
+    };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || phase !== 'entering' || !sheetRef.current) return;
+
+    // translateY 이동은 입력창의 ResizeObserver에 잡히지 않아 진입 후 토스트 위치를 측정한다.
+    const animations = sheetRef.current.getAnimations();
+    let cancelled = false;
+    void Promise.allSettled(
+      animations.map((animation) => animation.finished),
+    ).then(() => {
+      if (!cancelled) setPhase('open');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, phase]);
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -140,7 +157,7 @@ export function MobileExperienceAgentSheet({
     if (flickDown || y > NUDGE_PX) {
       dragYRef.current = 0;
       setDragY(0);
-      setEntered(false);
+      setPhase('closed');
       window.setTimeout(() => onOpenChange(false), 200);
       return;
     }
@@ -150,13 +167,15 @@ export function MobileExperienceAgentSheet({
   };
 
   const close = () => {
-    setEntered(false);
+    setPhase('closed');
     dragYRef.current = 0;
     setDragY(0);
     window.setTimeout(() => onOpenChange(false), 200);
   };
 
   if (!open || typeof document === 'undefined') return null;
+
+  const entered = phase !== 'closed';
 
   return createPortal(
     <>
@@ -169,6 +188,7 @@ export function MobileExperienceAgentSheet({
       />
 
       <div
+        ref={sheetRef}
         className={cn(
           'fixed right-0 bottom-0 left-0 z-[90] flex flex-col will-change-transform',
           !isDragging && 'transition-[transform,height] duration-200 ease-out',
@@ -200,6 +220,7 @@ export function MobileExperienceAgentSheet({
               key={experienceId}
               experienceId={experienceId}
               view={view}
+              sheetReady={phase === 'open'}
             />
           ) : (
             <p className='typo-b2 text-gray6 flex flex-1 items-center justify-center'>

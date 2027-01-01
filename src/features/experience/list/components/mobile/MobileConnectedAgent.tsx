@@ -11,9 +11,14 @@ import { useAuthStore } from '@/store/useAuthStore';
 type Props = {
   experienceId: string;
   view: WorkspaceView;
+  sheetReady: boolean;
 };
 
-export function MobileConnectedAgent({ experienceId, view }: Props) {
+export function MobileConnectedAgent({
+  experienceId,
+  view,
+  sheetReady,
+}: Props) {
   const agent = useExperienceAgent(experienceId, view);
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionRestoreAttempted = useAuthStore(
@@ -27,7 +32,11 @@ export function MobileConnectedAgent({ experienceId, view }: Props) {
   return (
     <ExperienceAgentMain
       mobile
-      conversation={agent.conversation}
+      conversation={
+        sheetReady
+          ? agent.conversation
+          : { ...agent.conversation, actionError: undefined }
+      }
       input={input}
       onInputChange={setInput}
       {...attachments.composerProps(agent.send)}
