@@ -8,6 +8,7 @@ import {
   configureExperienceMapSync,
   loadExperienceMap,
   refreshCommittedMap,
+  refreshRevertEligibility,
   resetExperienceMapSync,
   resolveSyncedId,
   revertAgentCommit,
@@ -199,6 +200,40 @@ describe('experience map synchronization', () => {
 });
 
 describe('activity scoped revert', () => {
+  it('rechecks an earlier save once even if the map version stays the same', async () => {
+    await initialMap();
+    api.mockResolvedValueOnce(map(1));
+    await Promise.all([
+      refreshRevertEligibility('10', 'guide'),
+      refreshRevertEligibility('10', 'guide'),
+    ]);
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(
+      onSnapshot.mock.calls[0][0].activityMetaById['10'].revertibleRequestId,
+    ).toBe('turn-a');
+    api.mockResolvedValueOnce(map(1, null));
+    await refreshRevertEligibility('10', 'later');
+    expect(
+      onSnapshot.mock.calls[1][0].activityMetaById['10'].revertibleRequestId,
+    ).toBeNull();
+    await expect(revertAgentCommit('10', 'turn-a')).rejects.toThrow();
+    await refreshRevertEligibility('10', 'ordinary');
+    expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips a redundant eligibility read after the new commit or a queued refresh', async () => {
+    await initialMap();
+    await refreshRevertEligibility('10', 'turn-a');
+    await refreshRevertEligibility('30', 'ordinary');
+    expect(api).not.toHaveBeenCalled();
+    api.mockResolvedValueOnce(map(2, 'new'));
+    await Promise.all([
+      refreshCommittedMap({ request_id: 'new', map_version: 2 }),
+      refreshRevertEligibility('10', 'new'),
+    ]);
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
   it('only retries the GET when the revert succeeded but its refresh failed', async () => {
     await initialMap();
     api

@@ -12,6 +12,7 @@ import type {
 } from '@/api/ai/models';
 import {
   refreshCommittedMap,
+  refreshRevertEligibility,
   revertAgentCommit,
 } from '@/features/experience/list/api/experienceMapSync';
 import {
@@ -41,6 +42,7 @@ import {
 } from '@/features/experience/list/api/experienceAgentTurn';
 import type { AgentConversation } from '@/features/experience/list/components/ExperienceAgentConversation';
 import {
+  findRevertibleAnswer,
   getRetryAttachmentIds,
   hasFinalAgentMessage,
   keepUnconfirmedAgentTurns,
@@ -201,21 +203,22 @@ export function useExperienceAgent(
     else setActionError('전송');
   }, []);
 
-  const applyCommit = useCallback(
+  const syncTurnMap = useCallback(
     async (
       requestId: string,
-      commit: ConfirmedCommit,
+      commit: ConfirmedCommit | undefined,
       signal: AbortSignal,
       noticeSignal = signal,
     ) => {
       if (
         signal.aborted ||
         !blockId ||
-        !isMatchingCommit(commit, blockId, requestId)
+        (commit && !isMatchingCommit(commit, blockId, requestId))
       )
         return;
       try {
-        await refreshCommittedMap(commit);
+        if (commit) await refreshCommittedMap(commit);
+        else await refreshRevertEligibility(blockId, requestId);
       } catch (cause) {
         if (!noticeSignal.aborted) reportActionError('경험맵 조회', cause);
       }
@@ -252,6 +255,10 @@ export function useExperienceAgent(
       if (failed)
         setLiveTurns((current) => discardLiveAnswers(current, requestId));
       if (blockId) {
+        if (!failed)
+          useExperienceListStore
+            .getState()
+            .invalidatePreviousRevert(blockId, requestId);
         const store = useAgentStatusStore.getState();
         if (cancelled) {
           if (store.byExperienceId[blockId]?.requestId === requestId)
@@ -272,10 +279,11 @@ export function useExperienceAgent(
               if (!signal.aborted && !failed)
                 reportActionError('대화 조회', cause);
             }),
-        result.commit && applyCommit(requestId, result.commit, signal),
+        (!failed || result.commit) &&
+          syncTurnMap(requestId, result.commit, signal),
       ]);
     },
-    [applyHistory, blockId, applyCommit, reportActionError, resetTurn],
+    [applyHistory, blockId, syncTurnMap, reportActionError, resetTurn],
   );
 
   // 접수 직후 입력/편집은 허용한다. 선행 저장 확인은 새 전송과 독립적으로 이어간다.
@@ -305,7 +313,7 @@ export function useExperienceAgent(
             )
               return null;
             if (state.status === 'completed' && state.result)
-              await applyCommit(
+              await syncTurnMap(
                 requestId,
                 state.result,
                 signal,
@@ -341,7 +349,7 @@ export function useExperienceAgent(
       }
     },
     [
-      applyCommit,
+      syncTurnMap,
       blockId,
       finishTurn,
       historyKey,
@@ -799,7 +807,7 @@ export function useExperienceAgent(
             }));
           }
           if (turn.commit && turn.commit !== previousCommit)
-            void applyCommit(id, turn.commit, signal);
+            void syncTurnMap(id, turn.commit, signal);
         };
 
         let streamError: ExperienceAgentError | undefined;
@@ -936,7 +944,7 @@ export function useExperienceAgent(
       blockId,
       finishTurn,
       reconcileRequest,
-      applyCommit,
+      syncTurnMap,
       reportActionError,
       reportSelectionError,
       resetTurn,
@@ -1009,21 +1017,26 @@ export function useExperienceAgent(
   );
 
   const messages = mergeAgentMessages(items, liveTurns);
-  const last = messages.at(-1);
-  if (last?.role === 'assistant' && last.id === revertedMessageId) {
-    last.reverted = true;
-  } else if (
+  if (revertedMessageId) {
+    const reverted = messages.find(
+      (message) => message.id === revertedMessageId,
+    );
+    if (reverted) reverted.reverted = true;
+  }
+  const target = findRevertibleAnswer(messages, revertibleRequestId);
+  if (
     blockId &&
+    ready &&
     !locked &&
     !stopped &&
     revertibleRequestId &&
-    last?.role === 'assistant' &&
-    last.id.startsWith(`${revertibleRequestId}:assistant:`)
+    target &&
+    !target.reverted
   ) {
     // 되돌리기 실패 후 같은 버전을 다시 받아도 서버가 허용한 마지막 턴의 편집 기준을 갱신한다.
-    const messageId = last.id;
-    last.id = `${messageId}:map:${mapSnapshotId}`;
-    last.onRevert = async () => {
+    const messageId = target.id;
+    target.id = `${messageId}:map:${mapSnapshotId}`;
+    target.onRevert = async () => {
       const scope = scopeRef.current;
       setError(null);
       try {

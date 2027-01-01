@@ -121,6 +121,19 @@ export function mergeAgentMessages(
   return messages;
 }
 
+// 안내만 받은 경우에도 BE가 허용한 원래 저장 턴의 마지막 답변에만 버튼을 붙인다.
+export function findRevertibleAnswer(
+  messages: readonly AgentChatMessage[],
+  requestId: string | null | undefined,
+) {
+  if (!requestId || messages.at(-1)?.role !== 'assistant') return;
+  return messages.findLast(
+    (message) =>
+      message.role === 'assistant' &&
+      message.id.startsWith(`${requestId}:assistant:`),
+  );
+}
+
 export function keepUnconfirmedAgentTurns(
   items: readonly MessageItem[],
   turns: LiveAgentTurns,

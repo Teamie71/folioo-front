@@ -24,6 +24,7 @@ import {
   type StreamedAgentTurn,
 } from './experienceAgentTurn';
 import {
+  findRevertibleAnswer,
   getRetryAttachmentIds,
   hasFinalAgentMessage,
   keepUnconfirmedAgentTurns,
@@ -577,6 +578,47 @@ describe('read-only turn recovery', () => {
       ).map(({ content }) => content),
     ).toEqual(expected);
     expect(keepUnconfirmedAgentTurns(history, turns)).toEqual({});
+  });
+});
+
+describe('활동별 되돌리기 대상', () => {
+  const saved = {
+    request_id: 'saved',
+    created_at: '2026-12-28T01:00:00Z',
+    user_message: '주요성과에 반영해줘',
+    ai_responses: ['반영 완료', '추가 제안'],
+    can_revert: true,
+  };
+  const guide = {
+    request_id: 'guide',
+    created_at: '2026-12-28T01:01:00Z',
+    user_message: '방금 변경을 취소하려면?',
+    ai_responses: ['직전 답변 아래 버튼을 눌러주세요.'],
+    can_revert: false,
+  };
+
+  it('안내가 이어져도 허용된 원래 턴의 마지막 답변 한 곳에만 연결한다', () => {
+    const messages = mergeAgentMessages([saved, guide], {
+      more: { text: '어디에 있어?', answers: ['위 답변에 있어요.'] },
+    });
+    expect(findRevertibleAnswer(messages, 'saved')).toBe(messages[2]);
+    expect(messages[2].content).toBe('추가 제안');
+  });
+
+  it('안내 문구나 과거 can_revert로 만료·편집된 작업을 복원하지 않는다', () => {
+    const messages = mergeAgentMessages([saved, guide], {});
+    expect(findRevertibleAnswer(messages, null)).toBeUndefined();
+    expect(findRevertibleAnswer(messages, 'other')).toBeUndefined();
+  });
+
+  it('새 요청 처리 중에는 숨기고 이후에는 새 저장 턴에만 연결한다', () => {
+    const waiting = { text: '새로운 성과도 저장해줘', answers: [] };
+    const pending = mergeAgentMessages([saved], { next: waiting });
+    expect(findRevertibleAnswer(pending, 'saved')).toBeUndefined();
+    const done = mergeAgentMessages([saved], {
+      next: { ...waiting, answers: ['두 번째 반영'] },
+    });
+    expect(findRevertibleAnswer(done, 'next')).toBe(done.at(-1));
   });
 });
 

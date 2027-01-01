@@ -17,7 +17,10 @@ import {
   readAgentSelection,
   readCompletedCommit,
 } from '../api/experienceAgentTurn';
-import { refreshCommittedMap } from '../api/experienceMapSync';
+import {
+  refreshCommittedMap,
+  refreshRevertEligibility,
+} from '../api/experienceMapSync';
 
 // BE의 running만으로는 선택 대기를 구분할 수 없다. 열린 채팅은 기존 SSE와 복구 로직에서 처리한다.
 async function checkBackgroundSelection(
@@ -62,12 +65,15 @@ async function checkBackgroundSelection(
   }
 }
 
-// completed에는 일반 대화도 포함되므로 실제 저장 결과만 맵에 반영한다.
+// 열린 대화의 되돌리기 가능 여부는 해당 채팅에서 확인한다.
 async function syncCompletedMap(
   client: QueryClient,
   session: number,
   { block_id: id, request_id: requestId }: ActivityStatusResDTO,
 ) {
+  const background = !hasAgentReader(id);
+  if (background)
+    useExperienceListStore.getState().invalidatePreviousRevert(id, requestId);
   try {
     const commit = await client.fetchQuery({
       queryKey: ['experience-agent-commit', session, id, requestId],
@@ -80,8 +86,9 @@ async function syncCompletedMap(
       },
       retry: 1,
     });
-    if (commit && session === useAuthStore.getState().sessionVersion)
-      await refreshCommittedMap(commit);
+    if (session !== useAuthStore.getState().sessionVersion) return;
+    if (commit) await refreshCommittedMap(commit);
+    else if (background) await refreshRevertEligibility(id, requestId);
   } catch {
     if (session === useAuthStore.getState().sessionVersion)
       console.error('[experience-map] 활동 저장 결과 조회 실패', requestId);

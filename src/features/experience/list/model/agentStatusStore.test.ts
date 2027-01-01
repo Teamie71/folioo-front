@@ -23,6 +23,23 @@ afterEach(() => {
 });
 
 describe('활동별 AI 처리 상태', () => {
+  it('새 요청 완료 시 해당 활동의 이전 되돌리기만 재조회 전까지 숨긴다', () => {
+    const activityMetaById = {
+      '10': { activityVersion: '1', revertibleRequestId: 'saved' },
+      '20': { activityVersion: '2', revertibleRequestId: 'other' },
+    };
+    useExperienceListStore.setState({ activityMetaById });
+    list().invalidatePreviousRevert('10', 'saved');
+    expect(list().activityMetaById).toBe(activityMetaById);
+    list().invalidatePreviousRevert('10', 'guide');
+    expect(list().activityMetaById['10']).toEqual({
+      activityVersion: '1',
+      revertibleRequestId: null,
+    });
+    expect(list().activityMetaById['20']).toBe(activityMetaById['20']);
+    expect(activityMetaById['10'].revertibleRequestId).toBe('saved');
+  });
+
   it('실패한 활동의 초안을 다른 활동과 분리하고 세션 초기화 시 제거한다', () => {
     agent().setTextDraft('10', '거절된 질문');
     agent().start('10', 'a');

@@ -230,6 +230,7 @@ interface ExperienceListState {
 
   /** GET /experience-map 결과를 반영한다. (선택/펼침 등 화면 상태는 유지) */
   hydrateFromServer: (snapshot: ListStateFromServer) => void;
+  invalidatePreviousRevert: (activityId: string, requestId: string) => void;
   setSyncError: (error: unknown) => void;
 
   toggleSidebar: () => void;
@@ -464,6 +465,23 @@ export const useExperienceListStore = create<ExperienceListState>()(
                     : orderedGroups[0]
                       ? { kind: 'group' as const, id: orderedGroups[0].id }
                       : null,
+            };
+          }),
+
+        // 채팅을 닫았다 다시 열어도 재조회로 확인하기 전까지 이전 버튼을 숨긴다.
+        invalidatePreviousRevert: (activityId, requestId) =>
+          set((s) => {
+            const meta = s.activityMetaById[activityId];
+            if (
+              !meta?.revertibleRequestId ||
+              meta.revertibleRequestId === requestId
+            )
+              return s;
+            return {
+              activityMetaById: {
+                ...s.activityMetaById,
+                [activityId]: { ...meta, revertibleRequestId: null },
+              },
             };
           }),
 

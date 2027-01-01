@@ -250,6 +250,22 @@ export function refreshCommittedMap(commit: ConfirmedCommit) {
   });
 }
 
+// 저장 없는 답변 뒤에는 맵 버전이 같아도 이전 작업의 되돌리기 가능 여부가 달라질 수 있다.
+export async function refreshRevertEligibility(
+  activityId: string,
+  requestId: string,
+) {
+  const snapshot = writeBase;
+  const previousId =
+    snapshot?.activityMetaById[activityId]?.revertibleRequestId;
+  if (!previousId || previousId === requestId) return;
+  return serialize(async () => {
+    // 다른 조회나 편집이 이미 최신 활동 정보를 반영했다면 다시 읽지 않는다.
+    if (guestMode || pending > 0 || writeBase !== snapshot) return;
+    await fetchMap(true);
+  });
+}
+
 export function revertAgentCommit(activityId: string, requestId: string) {
   return serialize(async () => {
     if (guestMode) throw new Error('되돌릴 수 없는 요청입니다.');

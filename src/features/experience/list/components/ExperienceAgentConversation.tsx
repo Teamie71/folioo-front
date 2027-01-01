@@ -201,7 +201,7 @@ export function ExperienceAgentConversation({
         aria-relevant='additions text'
         className={styles.messages}
       >
-        {messages.map((message, index) => {
+        {messages.map((message) => {
           if (message.role === 'user') {
             const attachments: readonly AgentMessageAttachment[] | undefined =
               message.attachments?.map((file) => {
@@ -259,9 +259,7 @@ export function ExperienceAgentConversation({
               stopped={message.stopped}
               selectionCard={message.selectionCard}
               selectedExperiences={message.selectedExperiences}
-              canRevert={
-                !isWorking && !failure && index === messages.length - 1
-              }
+              canRevert={!isWorking && !failure && Boolean(onRevert)}
             />
           );
         })}
