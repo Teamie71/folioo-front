@@ -122,6 +122,7 @@ export function ExperienceAgentMain({
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const scrollContainer = useRef<HTMLDivElement>(null);
+  const followBottom = useRef(true);
   const composer = useRef<HTMLDivElement>(null);
   const composerBeforeDock = useRef<DOMRect | null>(null);
   const [composerHeight, setComposerHeight] = useState(48);
@@ -189,21 +190,35 @@ export function ExperienceAgentMain({
       ? undefined
       : conversation?.activeSelection?.selection;
 
-  // 전송이 수락되고 새 말풍선이 렌더링된 뒤 한 번만 하단으로 이동한다.
+  // 새 선택 카드가 나타난 경우에만 하단 추적을 다시 시작한다.
   useLayoutEffect(() => {
-    const container = scrollContainer.current;
-    if (container && sentCount > 0) {
-      container.scrollTop = container.scrollHeight;
-    }
-  }, [sentCount]);
-
-  // 같은 카드를 다시 조회해도 사용자가 옮긴 스크롤 위치는 유지한다.
-  useLayoutEffect(() => {
-    const container = scrollContainer.current;
-    if (container && selection?.selection_id) {
-      container.scrollTop = container.scrollHeight;
-    }
+    if (selection?.selection_id) followBottom.current = true;
   }, [selection?.request_id, selection?.selection_id]);
+
+  // 이력보다 늦게 복원되는 중지·실패 안내는 messages 밖에 렌더링된다.
+  // 이전 대화를 읽으려고 위로 스크롤한 경우에는 위치를 유지한다.
+  const lastMessage = conversation?.messages.at(-1);
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (container && hasConversation && followBottom.current) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [
+    historyLoading,
+    hasConversation,
+    sentCount,
+    selection?.request_id,
+    selection?.selection_id,
+    lastMessage?.id,
+    lastMessage?.content,
+    conversation?.isWorking,
+    conversation?.workingText,
+    conversation?.stopped,
+    conversation?.failure?.code,
+    conversation?.failure?.message,
+    conversation?.failure?.retryable,
+    composerHeight,
+  ]);
 
   useLayoutEffect(() => {
     if (!docked || !composerBeforeDock.current || !composer.current) return;
@@ -268,6 +283,7 @@ export function ExperienceAgentMain({
           composerBeforeDock.current =
             composer.current?.getBoundingClientRect() ?? null;
         }
+        followBottom.current = true;
         setSentCount((count) => count + 1);
         // 접수를 기다리는 동안 사용자가 작성한 다음 메시지는 지우지 않는다.
         if (textarea.current?.value === input) onInputChange('');
@@ -302,6 +318,10 @@ export function ExperienceAgentMain({
   return (
     <div
       ref={scrollContainer}
+      onScroll={({ currentTarget }) => {
+        const { scrollTop, scrollHeight, clientHeight } = currentTarget;
+        followBottom.current = scrollHeight - clientHeight - scrollTop <= 2;
+      }}
       className={`${styles.mainScroll} ${styles.contentFadeIn} flex min-h-0 flex-1 flex-col overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
       style={{
         paddingBottom: docked
