@@ -125,6 +125,20 @@ export function ExperienceAgentMain({
   const composer = useRef<HTMLDivElement>(null);
   const composerBeforeDock = useRef<DOMRect | null>(null);
   const [composerHeight, setComposerHeight] = useState(48);
+  const [composerVisible, setComposerVisible] = useState(false);
+
+  // 닫힌 PC 패널도 대화 복구를 계속한다. 입력창이 패널 안에 들어온 뒤에만
+  // 포털 토스트를 마운트해서 화면 밖에 표시되거나 미리 만료되지 않게 한다.
+  useEffect(() => {
+    const element = composer.current;
+    if (mobile || historyLoading || !element) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setComposerVisible(entry.intersectionRatio >= 0.99),
+      { threshold: 0.99 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [historyLoading, mobile]);
 
   const resolvedAttachments: readonly AgentComposerFile[] = useMemo(() => {
     if (controlledAttachments !== undefined) return controlledAttachments;
@@ -301,6 +315,7 @@ export function ExperienceAgentMain({
       {effectiveLoadError ? (
         <AgentErrorState
           message={effectiveLoadError.message}
+          retryLabel='다시 시도'
           onRetry={effectiveLoadError.onRetry}
         />
       ) : hasConversation && conversation ? (
@@ -381,7 +396,7 @@ export function ExperienceAgentMain({
         />
       )}
 
-      {toast && (
+      {toast && (mobile || composerVisible) && (
         <AgentValidationToast
           key={toast.id}
           message={toast.message}

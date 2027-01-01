@@ -6,6 +6,7 @@ import { saveRecoveryDraft } from '@/features/experience/list/api/recoveryDraft'
 import { create } from 'zustand/react';
 import { devtools } from 'zustand/middleware';
 import {
+  AGENT_PANEL_MODE,
   MAX_EXPERIENCE_COUNT,
   MAX_GROUP_COUNT,
 } from '@/features/experience/list/constants';
@@ -55,7 +56,7 @@ function createInitialListState() {
     activityMetaById: {},
     syncError: null as unknown,
     sidebarOpen: true,
-    agentOpen: false,
+    agentOpen: AGENT_PANEL_MODE === 'chat',
     collapsedGroups: {} as Record<string, boolean>,
     modal: null as ModalState,
     // 서버에서 맵을 받아오기 전까지는 스켈레톤을 보여준다.
@@ -310,7 +311,13 @@ interface ExperienceListState {
   redo: () => void;
 }
 
-// 그룹 이동은 가능하므로 그룹·정렬 순서 변경은 비교에서 제외한다.
+// 그룹 삭제 시 하위 활동은 미분류로 이동하므로 작업 중인 활동이 하나라도 있으면 차단한다.
+function blockGroupDeletion(experiences: Experience[], groupId: string) {
+  return experiences.some(
+    (item) => item.groupId === groupId && blockActivityEdit(item.id),
+  );
+}
+
 function blockLockedHistoryEdit(from: Snapshot, to: Snapshot) {
   return Object.entries(useAgentStatusStore.getState().byExperienceId).some(
     ([id, status]) => {
@@ -318,7 +325,8 @@ function blockLockedHistoryEdit(from: Snapshot, to: Snapshot) {
       const current = from.experiences.find((item) => item.id === id);
       const target = to.experiences.find((item) => item.id === id);
       return (
-        (current?.name !== target?.name ||
+        (current?.groupId !== target?.groupId ||
+          current?.name !== target?.name ||
           JSON.stringify(current?.blocks) !== JSON.stringify(target?.blocks)) &&
         blockActivityEdit(id)
       );
@@ -473,6 +481,11 @@ export const useExperienceListStore = create<ExperienceListState>()(
           })),
         openModal: (modal) => {
           if (
+            modal.type === 'group-delete' &&
+            blockGroupDeletion(get().experiences, modal.groupId)
+          )
+            return;
+          if (
             modal.type === 'experience-delete' &&
             blockActivityEdit(modal.experienceId)
           )
@@ -547,6 +560,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
           const s = get();
           const group = s.groups.find((g) => g.id === id);
           if (!group || group.isUnclassified) return;
+          if (blockGroupDeletion(s.experiences, id)) return;
           const fallbackGroupId = unclassifiedGroupId(s.groups);
           const experiences = fallbackGroupId
             ? s.experiences.map((e) =>
@@ -676,6 +690,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
         },
 
         moveExperienceToGroup: (experienceId, groupId) => {
+          if (blockActivityEdit(experienceId)) return;
           const experiences = get().experiences.map((e) =>
             e.id === experienceId ? { ...e, groupId } : e,
           );
@@ -717,6 +732,7 @@ export const useExperienceListStore = create<ExperienceListState>()(
 
           if (target.kind === 'group') {
             if (exp.groupId === target.id) return;
+            if (blockActivityEdit(experienceId)) return;
             const others = s.experiences.filter((e) => e.id !== experienceId);
             const groupItems = others.filter((e) => e.groupId === target.id);
             const rest = others.filter((e) => e.groupId !== target.id);
@@ -755,6 +771,8 @@ export const useExperienceListStore = create<ExperienceListState>()(
           if (!targetExp || target.id === experienceId) return;
 
           const destGroupId = targetExp.groupId;
+          if (destGroupId !== exp.groupId && blockActivityEdit(experienceId))
+            return;
           const without = s.experiences.filter((e) => e.id !== experienceId);
           const targetIdx = without.findIndex((e) => e.id === target.id);
           if (targetIdx === -1) return;
@@ -967,8 +985,9 @@ export const useExperienceListStore = create<ExperienceListState>()(
               if (
                 selected &&
                 parsed &&
-                parsed.kind !== 'group' &&
-                blockActivityEdit(parsed.experienceId)
+                (parsed.kind === 'group'
+                  ? blockGroupDeletion(s.experiences, parsed.groupId)
+                  : blockActivityEdit(parsed.experienceId))
               )
                 continue;
               if (selected) next[id] = true;
@@ -1015,6 +1034,9 @@ export const useExperienceListStore = create<ExperienceListState>()(
           // 미분류 그룹은 삭제 대상에서 제외한다.
           for (const group of s.groups) {
             if (group.isUnclassified) groupIds.delete(group.id);
+          }
+          for (const groupId of groupIds) {
+            if (blockGroupDeletion(s.experiences, groupId)) return;
           }
 
           const fallbackGroupId = unclassifiedGroupId(s.groups);

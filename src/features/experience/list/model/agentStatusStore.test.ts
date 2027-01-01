@@ -179,11 +179,11 @@ describe('활동 편집 제한', () => {
       })),
     });
   }
-  it('조회와 그룹 이동은 알림을 띄우지 않고 실제 편집 시도만 한 번 알린다', () => {
+  it('조회와 다른 활동의 변경은 알림을 띄우지 않고 실제 편집 시도만 한 번 알린다', () => {
     setup();
     agent().start('10', 'a');
     expect(isActivityLocked('10')).toBe(true);
-    list().moveExperienceToGroup('10', '2');
+    list().moveExperienceToGroup('20', '2');
     list().renameExperience('20', '다른 활동');
     expect(agent().blockedEdit).toBeNull();
     list().renameExperience('10', '차단');
@@ -211,7 +211,7 @@ describe('활동 편집 제한', () => {
     agent().start('10', 'a');
     expect(agent().blockedEdit?.status).not.toBe(agent().byExperienceId['10']);
   });
-  it('대상 활동의 직접 변경과 선택 삭제만 차단하고 그룹 이동과 다른 활동 편집은 허용한다', () => {
+  it('작업 중인 활동의 직접 변경과 선택 삭제, 그룹 이동을 차단하고 다른 활동 편집은 허용한다', () => {
     setup();
     agent().start('10', 'a');
     const original = list().experiences[0];
@@ -224,13 +224,13 @@ describe('활동 편집 제한', () => {
     expect(list().experiences[0]).toBe(original);
     list().moveExperienceToGroup('10', '2');
     list().renameExperience('20', '허용');
-    expect(list().experiences[0].groupId).toBe('2');
+    expect(list().experiences[0].groupId).toBe('1');
     expect(list().experiences[1].name).toBe('허용');
     agent().clear('10');
     list().renameExperience('10', '해제');
     expect(list().experiences[0].name).toBe('해제');
   });
-  it('그룹을 삭제해도 작업 중인 활동은 미분류로 이동하고 잠금은 유지된다', () => {
+  it('선택 대기 중인 활동이 속한 그룹의 삭제를 막고 종료 후에는 미분류로 이동한다', () => {
     setup();
     useExperienceListStore.setState({
       groups: [
@@ -238,11 +238,50 @@ describe('활동 편집 제한', () => {
         { id: '2', name: '미분류', isUnclassified: true },
       ],
     });
+    list().setBlockSelection(['g:1'], true);
     agent().start('10', 'a');
+    agent().setSelection('10', 'a', 'card');
+    list().openModal({ type: 'group-delete', groupId: '1' });
+    expect(list().modal).toBeNull();
+    expect(agent().blockedEdit?.id).toBe('10');
+    list().deleteSelectedBlocks();
+    expect(list().groups).toHaveLength(2);
+    list().cancelBlockSelection();
+    list().setBlockSelection(['g:1'], true);
+    expect(list().selectedBlockIds).toEqual({});
     list().deleteGroup('1');
-    expect(agent().blockedEdit).toBeNull();
+    expect(list().experiences[0].groupId).toBe('1');
+    expect(list().groups).toHaveLength(2);
+    agent().finish('10', 'a', 'success');
+    list().deleteGroup('1');
     expect(list().experiences[0]).toMatchObject({ id: '10', groupId: '2' });
-    expect(isActivityLocked('10')).toBe(true);
+    expect(list().groups).toHaveLength(1);
+  });
+  it('드래그 대상이 그룹이든 다른 그룹의 활동이든 그룹 이동을 막는다', () => {
+    setup();
+    list().moveExperienceToGroup('20', '2');
+    agent().start('10', 'a');
+    const original = list().experiences;
+    list().reorderExperience('10', { kind: 'group', id: '2' });
+    list().reorderExperience('10', {
+      kind: 'experience',
+      id: '20',
+      place: 'after',
+    });
+    expect(list().experiences).toBe(original);
+    expect(agent().blockedEdit?.id).toBe('10');
+  });
+  it('그룹 이동을 실행 취소하거나 다시 실행할 때도 해당 활동의 잠금을 확인한다', () => {
+    setup();
+    list().moveExperienceToGroup('10', '2');
+    agent().start('10', 'a');
+    list().undo();
+    expect(list().experiences[0].groupId).toBe('2');
+    agent().clear('10');
+    list().undo();
+    agent().start('10', 'b');
+    list().redo();
+    expect(list().experiences[0].groupId).toBe('1');
   });
   it('잠금 전에 선택한 블록의 삭제와 실행 취소·다시 실행 경로도 보호한다', () => {
     setup();

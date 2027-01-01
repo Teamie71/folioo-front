@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAgentSidebarStatuses } from '../hooks/useAgentSidebarStatuses';
 import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
@@ -17,12 +18,21 @@ type AgentFloatingNotice = {
   kind: AgentFloatingNoticeKind;
 };
 
+type Notice =
+  | AgentFloatingNotice
+  | {
+      kind: 'locked';
+      edit: NonNullable<
+        ReturnType<typeof useAgentStatusStore.getState>['blockedEdit']
+      >;
+    };
+
 export function formatAgentFloatingNoticeMessage(
   kind: AgentFloatingNoticeKind,
   experienceName: string,
 ): string {
   if (kind === 'error') {
-    return `${experienceName} 에이전트가 작업을 완료하지 못했어요.`;
+    return `${experienceName} 에이전트가 작업에 실패했어요.`;
   }
   if (kind === 'selectionWaiting') {
     return `${experienceName} 에이전트가 경험 선택을 기다리고 있어요.`;
@@ -35,22 +45,44 @@ export function AgentCompletionToastHost() {
   const pathname = usePathname();
   const router = useRouter();
   useAgentSidebarStatuses(pathname === '/experience/workspace');
-  const [notices, setNotices] = useState<AgentFloatingNotice[]>([]);
-  const notice = notices[0];
-  const blockedEdit = useAgentStatusStore(({ blockedEdit, byExperienceId }) =>
-    blockedEdit && byExperienceId[blockedEdit.id] === blockedEdit.status
-      ? blockedEdit
-      : null,
-  );
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [focused, setFocused] = useState(false);
+  const stack = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+
+  // inline 배치에서도 탭을 떠난 동안에는 자동 닫힘 시간을 세지 않는다.
+  useEffect(() => {
+    const update = () =>
+      setFocused(document.visibilityState === 'visible' && document.hasFocus());
+    update();
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('focus', update);
+    window.addEventListener('blur', update);
+    return () => {
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('focus', update);
+      window.removeEventListener('blur', update);
+    };
+  }, []);
+
+  // 빈 자리는 아래 알림이 위로 채운다. 모두 닫히면 다음 묶음은 다시 우측 하단에서 시작한다.
+  useLayoutEffect(() => {
+    const container = stack.current;
+    if (!container) return;
+    container.style.minHeight = notices.length
+      ? `min(${container.offsetHeight}px, 100dvh - 48px)`
+      : '';
+  }, [notices]);
 
   useEffect(() => {
     return useAgentStatusStore.subscribe((state, previous) => {
       if (
         state.byExperienceId === previous.byExperienceId &&
-        state.viewingId === previous.viewingId
+        state.viewingId === previous.viewingId &&
+        state.blockedEdit === previous.blockedEdit
       )
         return;
-      const additions: AgentFloatingNotice[] = [];
+      const additions: Notice[] = [];
       for (const [experienceId, status] of Object.entries(
         state.byExperienceId,
       )) {
@@ -81,8 +113,15 @@ export function AgentCompletionToastHost() {
           kind: status.kind === 'working' ? 'selectionWaiting' : status.kind,
         });
       }
+      if (state.blockedEdit && state.blockedEdit !== previous.blockedEdit)
+        additions.push({ kind: 'locked', edit: state.blockedEdit });
       setNotices((current) => {
         const remaining = current.filter((item) => {
+          if (item.kind === 'locked')
+            return (
+              item.edit === state.blockedEdit &&
+              state.byExperienceId[item.edit.id] === item.edit.status
+            );
           const status = state.byExperienceId[item.experienceId];
           return (
             item.experienceId !== state.viewingId &&
@@ -99,44 +138,66 @@ export function AgentCompletionToastHost() {
     });
   }, []);
 
-  const dismiss = () => setNotices((current) => current.slice(1));
-  const confirm = () => {
-    if (!notice) return;
+  const dismiss = (notice: Notice) => {
+    if (
+      notice.kind === 'locked' &&
+      useAgentStatusStore.getState().blockedEdit === notice.edit
+    )
+      useAgentStatusStore.setState({ blockedEdit: null });
+    setNotices((current) => current.filter((item) => item !== notice));
+  };
+  const confirm = (notice: AgentFloatingNotice) => {
     useAgentStatusStore.setState({ requestedChatId: notice.experienceId });
     if (pathname !== '/experience/workspace')
       router.push('/experience/workspace?view=list');
-    dismiss();
+    dismiss(notice);
   };
 
-  if (blockedEdit) {
-    return (
-      <AgentToast
-        key={`locked:${blockedEdit.id}:${blockedEdit.status.requestId}`}
-        appearance='floating'
-        placement='bottomRight'
-        duration={AGENT_TOAST_DURATION_MS}
-        showIcon
-        message='AI 에이전트가 작업 중인 활동은 편집할 수 없어요.'
-        onDismiss={() => useAgentStatusStore.setState({ blockedEdit: null })}
-      />
-    );
-  }
-
-  return notice ? (
-    <AgentToast
-      key={`${notice.experienceId}:${notice.requestId}:${notice.selectionId ?? notice.kind}`}
-      appearance='floating'
-      placement='bottomRight'
-      duration={AGENT_TOAST_DURATION_MS}
-      message={formatAgentFloatingNoticeMessage(
-        notice.kind,
-        notice.experienceName,
-      )}
-      action={{
-        label: '확인하기',
-        onClick: confirm,
-      }}
-      onDismiss={dismiss}
-    />
-  ) : null;
+  return (
+    <div
+      ref={stack}
+      className='pointer-events-none fixed right-[20px] bottom-[24px] z-[1000] flex max-h-[calc(100dvh-48px)] max-w-[calc(100vw-36px)] flex-col items-end gap-[8px]'
+    >
+      <AnimatePresence mode='popLayout'>
+        {notices.map((notice) => (
+          <motion.div
+            key={
+              notice.kind === 'locked'
+                ? `locked:${notice.edit.id}:${notice.edit.status.requestId}`
+                : `${notice.experienceId}:${notice.requestId}:${notice.selectionId ?? notice.kind}`
+            }
+            layout={reducedMotion ? false : 'position'}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, pointerEvents: 'none' }}
+            transition={{ duration: reducedMotion ? 0 : 0.2 }}
+            className={`flex max-w-full shrink-0 ${notice.kind !== 'locked' ? 'pointer-events-auto' : ''}`}
+          >
+            <AgentToast
+              placement='inline'
+              duration={focused ? AGENT_TOAST_DURATION_MS : null}
+              showIcon={notice.kind === 'locked'}
+              message={
+                notice.kind === 'locked'
+                  ? 'AI 에이전트가 작업 중인 활동은 편집할 수 없어요.'
+                  : formatAgentFloatingNoticeMessage(
+                      notice.kind,
+                      notice.experienceName,
+                    )
+              }
+              action={
+                notice.kind === 'locked'
+                  ? undefined
+                  : {
+                      label: '확인하기',
+                      onClick: () => confirm(notice),
+                    }
+              }
+              onDismiss={() => dismiss(notice)}
+            />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
 }

@@ -174,6 +174,7 @@ export function ExperienceAgentConversation({
     return (
       <AgentErrorState
         message={loadError.message}
+        retryLabel='다시 시도'
         onRetry={loadError.onRetry}
         className='min-h-[240px]'
       />

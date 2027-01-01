@@ -174,14 +174,21 @@ export function ExperienceListAgentPanel({
 
   useEffect(() => {
     if (!kakaoModalOpen || !accessToken) return;
-    setKakaoPending(true);
-    setKakaoError('');
+    let active = true;
     void getKakaoLinkStatus()
-      .then(setKakaoLinked)
-      .catch(() =>
-        setKakaoError('연결 상태를 확인하지 못했어요. 다시 시도해 주세요.'),
-      )
-      .finally(() => setKakaoPending(false));
+      .then((linked) => {
+        if (active) setKakaoLinked(linked);
+      })
+      .catch(() => {
+        if (active)
+          setKakaoError('연결 상태를 확인하지 못했어요. 다시 시도해 주세요.');
+      })
+      .finally(() => {
+        if (active) setKakaoPending(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [kakaoModalOpen, accessToken]);
 
   const openKakaoModal = () => {
@@ -190,6 +197,8 @@ export function ExperienceListAgentPanel({
       setLoginRequiredOpen(true);
       return;
     }
+    setKakaoPending(true);
+    setKakaoError('');
     setKakaoLinked(null);
     setKakaoModalOpen(true);
   };
@@ -310,15 +319,23 @@ export function ExperienceListAgentPanel({
         inert={!open}
       >
         <header className='flex shrink-0 items-center gap-[6px] px-[20px] pt-[24px]'>
-          <button
-            type='button'
-            onClick={onToggle}
-            className='flex size-[32px] cursor-pointer items-center justify-center rounded-[8px]'
-            aria-label='AI 에이전트 접기'
-            tabIndex={open ? 0 : -1}
+          <HoverTooltip
+            label='클릭하여 에이전트 탭 닫기'
+            placement='bottom'
+            align='start'
+            gap={8}
+            suppressUntilPointerLeave
           >
-            <SidebarPanelIcon className='size-[20px]' />
-          </button>
+            <button
+              type='button'
+              onClick={onToggle}
+              className='flex size-[32px] cursor-pointer items-center justify-center rounded-[8px]'
+              aria-label='AI 에이전트 접기'
+              tabIndex={open ? 0 : -1}
+            >
+              <SidebarPanelIcon className='size-[20px]' />
+            </button>
+          </HoverTooltip>
           <h2 className='text-gray9 min-w-0 flex-1 text-[16px] leading-[24px] font-semibold tracking-normal break-words'>
             {isComingSoon || showInitialSkeleton
               ? 'AI 에이전트'
@@ -368,6 +385,7 @@ export function ExperienceListAgentPanel({
                 listLoadError ? (
                   <AgentErrorState
                     message={listLoadError.message}
+                    retryLabel='다시 시도'
                     onRetry={listLoadError.onRetry}
                   />
                 ) : (
