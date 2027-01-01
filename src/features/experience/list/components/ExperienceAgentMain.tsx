@@ -238,7 +238,8 @@ export function ExperienceAgentMain({
             composer.current?.getBoundingClientRect() ?? null;
         }
         setSentCount((count) => count + 1);
-        onInputChange('');
+        // 접수를 기다리는 동안 사용자가 작성한 다음 메시지는 지우지 않는다.
+        if (textarea.current?.value === input) onInputChange('');
         clearAttachments();
       };
       if (onSendFiles) {

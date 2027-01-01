@@ -23,6 +23,71 @@ afterEach(() => {
 });
 
 describe('활동별 AI 처리 상태', () => {
+  it('실패한 활동의 초안을 다른 활동과 분리하고 세션 초기화 시 제거한다', () => {
+    agent().setTextDraft('10', '거절된 질문');
+    agent().start('10', 'a');
+    agent().finish('10', 'a', 'error');
+    agent().setTextDraft('20', '다른 질문');
+    agent().acknowledge('10', 'a');
+    expect(agent().textDrafts['10']).toBe('거절된 질문');
+    agent().setTextDraft('10', '');
+    expect(agent().textDrafts).toEqual({ '20': '다른 질문' });
+    agent().reset();
+    expect(agent().textDrafts).toEqual({});
+  });
+
+  it('티켓 발급 중과 선택 대기 중에는 같은 활동의 중복 전송만 막는다', () => {
+    expect(agent().reserve('10')).toBe(true);
+    expect(agent().reserve('10')).toBe(false);
+    expect(agent().reserve('20')).toBe(true);
+    agent().start('10', 'a');
+    agent().release('10');
+    expect(agent().reserve('20')).toBe(false);
+    agent().release('20');
+    agent().setSelection('10', 'a', 'card');
+    expect(agent().reserve('10')).toBe(false);
+    expect(agent().reserve('20')).toBe(true);
+    expect(agent().byExperienceId['10'].selectionId).toBe('card');
+  });
+  it('중지 접수 직후 편집 및 전송을 허용하고 늦은 실행 상태는 무시한다', () => {
+    agent().start('10', 'a');
+    agent().setSelection('10', 'a', 'card');
+    agent().acceptStop('10', 'a');
+    agent().syncFromServer([running]);
+    expect(isActivityLocked('10')).toBe(false);
+    expect(agent().reserve('10')).toBe(true);
+    agent().resolveStop('10', 'a', 'cancelled');
+    agent().syncFromServer([running]);
+    expect(agent().byExperienceId).toEqual({});
+    expect(agent().pendingStopIds).toEqual({});
+  });
+  it('중지 접수보다 저장이 앞섰다면 해당 활동의 완료를 표시한다', () => {
+    agent().start('10', 'a');
+    agent().acceptStop('10', 'a');
+    agent().resolveStop('10', 'a', 'success');
+    expect(agent().byExperienceId['10']).toEqual({
+      kind: 'success',
+      requestId: 'a',
+    });
+    expect(agent().pendingStopIds).toEqual({});
+  });
+  it.each(['success', 'cancelled'] as const)(
+    '이전 중지의 늦은 %s 결과가 새 요청을 덮어쓰지 않는다',
+    (kind) => {
+      agent().start('10', 'a');
+      agent().acceptStop('10', 'a');
+      agent().start('10', 'b');
+      agent().setSelection('10', 'b', 'next');
+      agent().acceptStop('10', 'a');
+      agent().resolveStop('10', 'a', kind);
+      agent().syncFromServer([running]);
+      expect(agent().byExperienceId['10']).toEqual({
+        kind: 'working',
+        requestId: 'b',
+        selectionId: 'next',
+      });
+    },
+  );
   it('선택 대기와 완료, 미확인 실패를 다른 활동에 섞지 않는다', () => {
     const failed = {
       ...running,

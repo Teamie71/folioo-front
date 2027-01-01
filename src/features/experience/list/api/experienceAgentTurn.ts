@@ -177,12 +177,12 @@ export async function recoverAgentRequest(
   reader: Pick<ReturnType<typeof createAgentReader>, 'request'>,
   requestId: string,
   signal: AbortSignal,
-  onFound: (result: RequestStateResponse) => void,
+  onFound?: (result: RequestStateResponse) => void,
   shouldPause?: (result: RequestStateResponse) => boolean,
 ) {
   let result = await reader.request(requestId, signal);
   signal.throwIfAborted();
-  onFound(result);
+  onFound?.(result);
   while (result.status === 'running' && !shouldPause?.(result)) {
     await waitForPoll(signal);
     result = await reader.request(requestId, signal);
@@ -240,6 +240,16 @@ export type StreamedAgentTurn = {
   selection?: SelectionRequiredEvent;
   failedAttachmentIds?: string[];
 };
+
+// HTTP 200과 processing_started 뒤에도 같은 활동의 기존 요청 때문에 전송이 거절될 수 있다.
+export function isAgentTurnAccepted(turn: StreamedAgentTurn) {
+  return Boolean(
+    turn.execution === 'running' ||
+    turn.selection ||
+    turn.commit ||
+    turn.status === 'completed',
+  );
+}
 
 export function consumeAgentTurnEvent(
   turn: StreamedAgentTurn,

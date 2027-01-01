@@ -16,6 +16,7 @@ import {
 import {
   consumeAgentTurnEvent,
   createAgentReader,
+  isAgentTurnAccepted,
   readAgentSelection,
   readCompletedCommit,
   registerAgentReader,
@@ -74,6 +75,36 @@ afterEach(() => {
 });
 
 describe('text-turn SSE contract', () => {
+  it('스트림을 열고 시작 이벤트를 받은 뒤 거절된 메시지는 접수로 보지 않는다', () => {
+    const turn: StreamedAgentTurn = {};
+    for (const frame of [
+      event('processing_started', { request_id: requestId }),
+      event('error', { error: { code: 'session_busy', message: '처리 중' } }),
+      event('processing_complete', { request_id: requestId, status: 'failed' }),
+    ]) {
+      consumeAgentTurnEvent(turn, requestId, frame, vi.fn(), vi.fn());
+      expect(isAgentTurnAccepted(turn)).toBe(false);
+    }
+    expect(turn.error?.info.code).toBe('session_busy');
+  });
+
+  it('진행 이벤트가 생략돼도 선택 대기, 저장 또는 완료로 접수를 확인한다', () => {
+    for (const frame of [
+      event('experience_selection_required', selection),
+      event('commit_result', {
+        result: { request_id: requestId, map_version: 1 },
+      }),
+      event('processing_complete', {
+        request_id: requestId,
+        status: 'completed',
+      }),
+    ]) {
+      const turn: StreamedAgentTurn = {};
+      consumeAgentTurnEvent(turn, requestId, frame, vi.fn(), vi.fn());
+      expect(isAgentTurnAccepted(turn)).toBe(true);
+    }
+  });
+
   it('waits for an executing node on the matching stream before allowing stop', () => {
     const turn: StreamedAgentTurn = {};
     const feed = (frame: StreamEvent) =>
@@ -99,6 +130,7 @@ describe('text-turn SSE contract', () => {
 
     feed(running);
     expect(turn.execution).toBe('running');
+    expect(isAgentTurnAccepted(turn)).toBe(true);
     feed(event('processing_started', { request_id: requestId }));
     expect(turn.execution).toBe('running');
   });
@@ -490,6 +522,33 @@ describe('read-only turn recovery', () => {
     await expect(recovery).resolves.toMatchObject({ status: 'completed' });
     expect(read.mock.calls.map(([id]) => id)).toEqual([requestId, requestId]);
     expect(onFound).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('continues polling a stopped turn past its previous selection', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn<ReturnType<typeof createAgentReader>['request']>();
+    read
+      .mockResolvedValueOnce({
+        request_id: requestId,
+        status: 'running',
+        selection,
+      })
+      .mockResolvedValueOnce({
+        request_id: requestId,
+        status: 'failed',
+        error: { code: 'cancelled', message: '중지 완료' },
+      });
+    const recovery = recoverAgentRequest(
+      { request: read },
+      requestId,
+      new AbortController().signal,
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(recovery).resolves.toMatchObject({
+      error: { code: 'cancelled' },
+    });
+    expect(read).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
   });
 

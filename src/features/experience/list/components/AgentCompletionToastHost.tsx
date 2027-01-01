@@ -55,10 +55,14 @@ export function AgentCompletionToastHost() {
         state.byExperienceId,
       )) {
         const before = previous.byExperienceId[experienceId];
+        const stoppedRequest =
+          previous.pendingStopIds[experienceId] === status.requestId &&
+          status.kind !== 'working';
         if (
           experienceId === state.viewingId ||
-          before?.kind !== 'working' ||
-          before.requestId !== status.requestId
+          (!stoppedRequest &&
+            (before?.kind !== 'working' ||
+              before.requestId !== status.requestId))
         )
           continue;
         if (

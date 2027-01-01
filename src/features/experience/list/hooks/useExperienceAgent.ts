@@ -31,6 +31,7 @@ import {
   agentAuth,
   consumeAgentTurnEvent,
   getSessionAgentReader,
+  isAgentTurnAccepted,
   isMatchingCommit,
   registerAgentReader,
   readAgentSelection,
@@ -68,7 +69,7 @@ type AgentScope = {
   requestId: string | null;
   selection: SelectionRequiredEvent | null;
   retiredSelections: Set<string>;
-  stopRequested: boolean;
+  stopView?: AbortController;
 };
 
 type TurnInput =
@@ -84,6 +85,12 @@ type SelectionIssue = { message: string; candidateIds?: string[] };
 
 const REQUEST_FAILED = '작업 중 오류가 발생했어요.';
 
+function discardLiveAnswers(turns: LiveAgentTurns, id: string) {
+  return turns[id]?.answers.length
+    ? { ...turns, [id]: { ...turns[id], answers: [] } }
+    : turns;
+}
+
 function canDisplaySelection(
   scope: AgentScope,
   blockId: string | undefined,
@@ -93,7 +100,6 @@ function canDisplaySelection(
     selection &&
     selection.request_id === scope.requestId &&
     selection.activity_id === blockId &&
-    !scope.stopRequested &&
     !scope.retiredSelections.has(selection.selection_id) &&
     isAgentSelectionOpen(selection),
   );
@@ -172,7 +178,6 @@ export function useExperienceAgent(
   const resetTurn = useCallback(
     (scope: AgentScope) => {
       scope.requestId = null;
-      scope.stopRequested = false;
       setTurnSelection(scope, null);
       scope.retiredSelections.clear();
       setWorkingRequestId(null);
@@ -197,7 +202,12 @@ export function useExperienceAgent(
   }, []);
 
   const applyCommit = useCallback(
-    async (requestId: string, commit: ConfirmedCommit, signal: AbortSignal) => {
+    async (
+      requestId: string,
+      commit: ConfirmedCommit,
+      signal: AbortSignal,
+      noticeSignal = signal,
+    ) => {
       if (
         signal.aborted ||
         !blockId ||
@@ -207,7 +217,7 @@ export function useExperienceAgent(
       try {
         await refreshCommittedMap(commit);
       } catch (cause) {
-        if (!signal.aborted) reportActionError('경험맵 조회', cause);
+        if (!noticeSignal.aborted) reportActionError('경험맵 조회', cause);
       }
     },
     [blockId, reportActionError],
@@ -239,16 +249,8 @@ export function useExperienceAgent(
           ? { requestId, error: failureError }
           : undefined,
       );
-      if (failed) {
-        setLiveTurns((current) =>
-          current[requestId]
-            ? {
-                ...current,
-                [requestId]: { ...current[requestId], answers: [] },
-              }
-            : current,
-        );
-      }
+      if (failed)
+        setLiveTurns((current) => discardLiveAnswers(current, requestId));
       if (blockId) {
         const store = useAgentStatusStore.getState();
         if (cancelled) {
@@ -274,6 +276,79 @@ export function useExperienceAgent(
       ]);
     },
     [applyHistory, blockId, applyCommit, reportActionError, resetTurn],
+  );
+
+  // 접수 직후 입력/편집은 허용한다. 선행 저장 확인은 새 전송과 독립적으로 이어간다.
+  const confirmStop = useCallback(
+    async (scope: AgentScope, requestId: string) => {
+      if (!blockId || scope.stopView) return;
+      const stopView = new AbortController();
+      scope.stopView = stopView;
+      setLiveTurns((current) => discardLiveAnswers(current, requestId));
+      setStopped({});
+      try {
+        const result = await queryClient.fetchQuery({
+          queryKey: [...historyKey, 'stop', requestId],
+          gcTime: 0,
+          staleTime: 0,
+          retry: false,
+          queryFn: async ({ signal }) => {
+            const state = await recoverAgentRequest(
+              scope.reader,
+              requestId,
+              signal,
+            );
+            signal.throwIfAborted();
+            if (
+              state.request_id !== requestId ||
+              sessionVersion !== useAuthStore.getState().sessionVersion
+            )
+              return null;
+            if (state.status === 'completed' && state.result)
+              await applyCommit(
+                requestId,
+                state.result,
+                signal,
+                stopView.signal,
+              );
+            const kind =
+              state.status === 'completed'
+                ? 'success'
+                : state.error?.code === 'cancelled'
+                  ? 'cancelled'
+                  : 'error';
+            useAgentStatusStore
+              .getState()
+              .resolveStop(blockId, requestId, kind);
+            return state;
+          },
+        });
+        if (!result || stopView.signal.aborted || scope.requestId) return;
+        await finishTurn(
+          scope,
+          requestId,
+          {
+            status: result.status,
+            error: agentResponseError(result.error, 'request'),
+          },
+          stopView.signal,
+        );
+      } catch (cause) {
+        if (!stopView.signal.aborted)
+          reportActionError('작업 결과 조회', cause);
+      } finally {
+        if (scope.stopView === stopView) scope.stopView = undefined;
+      }
+    },
+    [
+      applyCommit,
+      blockId,
+      finishTurn,
+      historyKey,
+      queryClient,
+      reportActionError,
+      sessionVersion,
+    ],
   );
 
   const reconcileRequest = useCallback(
@@ -412,7 +487,6 @@ export function useExperienceAgent(
       requestId: null,
       selection: null,
       retiredSelections: new Set(),
-      stopRequested: false,
     };
     scopeRef.current = scope;
     const unregister = registerAgentReader(blockId, scope.reader);
@@ -436,7 +510,17 @@ export function useExperienceAgent(
         setReady(true);
         setError(null);
 
-        const local = useAgentStatusStore.getState().byExperienceId[blockId];
+        const store = useAgentStatusStore.getState();
+        const local = store.byExperienceId[blockId];
+        const stopId = store.pendingStopIds[blockId];
+        if (
+          stopId &&
+          (!state.active_request_id || state.active_request_id === stopId) &&
+          (!local || local.requestId === stopId)
+        ) {
+          void confirmStop(scope, stopId);
+          return;
+        }
         const requestId =
           scope.requestId ??
           state.active_request_id ??
@@ -444,6 +528,8 @@ export function useExperienceAgent(
           (state.status === 'failed' ? history.at(-1)?.request_id : undefined);
         if (!requestId) return;
 
+        scope.stopView?.abort();
+        scope.stopView = undefined;
         scope.requestId = requestId;
         if (state.status === 'running') {
           setWorkingRequestId(requestId);
@@ -482,6 +568,10 @@ export function useExperienceAgent(
 
     const resume = () => {
       if (scope.requestId) void resumeRequest(scope, scope.requestId);
+      else {
+        const pending = useAgentStatusStore.getState().pendingStopIds[blockId];
+        if (pending && !scope.controller) void confirmStop(scope, pending);
+      }
     };
     // 다른 탭에서 시작한 작업을 상태 조회(편집 충돌 후 재조회 포함)가 먼저 발견한 경우.
     const unsubscribe = useAgentStatusStore.subscribe((state, prev) => {
@@ -514,12 +604,14 @@ export function useExperienceAgent(
       window.removeEventListener('focus', resume);
       scope.controller?.abort();
       scope.cancelController?.abort();
+      scope.stopView?.abort();
       if (scopeRef.current === scope) scopeRef.current = null;
     };
   }, [
     applyHistory,
     authenticated,
     blockId,
+    confirmStop,
     historyKey,
     queryClient,
     reconcileRequest,
@@ -583,6 +675,7 @@ export function useExperienceAgent(
       scope.controller = controller;
       let requestId = submittedSelection?.request_id;
       let session: { sessionId: string; ticket: string } | undefined;
+      let streamOpened = false;
       let accepted = false;
       setError(null);
       setActionError(undefined);
@@ -614,6 +707,8 @@ export function useExperienceAgent(
             );
           requestId = request_id;
           session = { sessionId, ticket };
+          scope.stopView?.abort();
+          scope.stopView = undefined;
           scope.requestId = requestId;
           store.start(blockId, requestId);
           store.release(blockId);
@@ -627,7 +722,7 @@ export function useExperienceAgent(
 
         const id = requestId;
         const turn: StreamedAgentTurn = {};
-        const onOpen = () => {
+        const acceptTurn = () => {
           if (accepted || signal.aborted) return;
           accepted = true;
           if ('text' in input) {
@@ -659,6 +754,11 @@ export function useExperienceAgent(
             }));
           }
         };
+        const onOpen = () => {
+          streamOpened = true;
+          // 새 메시지만 실제 처리 근거가 생길 때까지 입력과 첨부를 유지한다.
+          if (!('text' in input)) acceptTurn();
+        };
         const onEvent = (event: StreamEvent) => {
           if (signal.aborted) return;
           const previousExecution = turn.execution;
@@ -666,6 +766,7 @@ export function useExperienceAgent(
           const previousSelection = turn.selection;
           const previousFailures = turn.failedAttachmentIds;
           consumeAgentTurnEvent(turn, id, event, setWorkingText, (answer) => {
+            acceptTurn();
             setLiveTurns((current) => ({
               ...current,
               [id]: {
@@ -674,6 +775,7 @@ export function useExperienceAgent(
               },
             }));
           });
+          if (isAgentTurnAccepted(turn)) acceptTurn();
           if (
             turn.execution === 'running' &&
             previousExecution !== 'running' &&
@@ -766,7 +868,8 @@ export function useExperienceAgent(
         try {
           await reconcileRequest(scope, id, signal, {
             onFound: (result) => {
-              if ('text' in input || result.status !== 'failed') onOpen();
+              if (result.request_id !== id) return;
+              if ('text' in input || result.status !== 'failed') acceptTurn();
             },
             streamed: turn,
           });
@@ -781,7 +884,7 @@ export function useExperienceAgent(
         } catch (cause) {
           signal.throwIfAborted();
           const recoveryError = normalizeAgentError(cause);
-          if (recoveryError.info.status === 404 && !accepted)
+          if (recoveryError.info.status === 404 && !streamOpened && !accepted)
             throw streamError ?? turn.error ?? recoveryError;
           if (turn.status === 'failed' || recoveryError.info.status === 404) {
             const error = turn.error ?? streamError ?? recoveryError;
@@ -857,9 +960,9 @@ export function useExperienceAgent(
   const stop = useCallback(async () => {
     const scope = scopeRef.current;
     if (
+      !blockId ||
       !scope?.requestId ||
       scope.requestId !== stoppableRequestId ||
-      scope.stopRequested ||
       scope.cancelController
     )
       return;
@@ -879,12 +982,11 @@ export function useExperienceAgent(
         controller.signal,
       );
       if (scopeRef.current !== scope || scope.requestId !== requestId) return;
-      scope.stopRequested = true;
       scope.controller?.abort();
       scope.controller = null;
-      setTurnSelection(scope, null);
-      setWorkingText('중지 결과를 확인하고 있어요.');
-      void resumeRequest(scope, requestId);
+      resetTurn(scope);
+      useAgentStatusStore.getState().acceptStop(blockId, requestId);
+      void confirmStop(scope, requestId);
     } catch (cause) {
       if (!controller.signal.aborted && scope.requestId === requestId) {
         setStopping(false);
@@ -894,7 +996,7 @@ export function useExperienceAgent(
       if (scope.cancelController === controller)
         scope.cancelController = undefined;
     }
-  }, [resumeRequest, setTurnSelection, stoppableRequestId]);
+  }, [blockId, confirmStop, resetTurn, stoppableRequestId]);
 
   const submitSelection = useCallback(
     async (selectionId: string, ids: readonly string[]) => {
@@ -913,6 +1015,7 @@ export function useExperienceAgent(
   } else if (
     blockId &&
     !locked &&
+    !stopped &&
     revertibleRequestId &&
     last?.role === 'assistant' &&
     last.id.startsWith(`${revertibleRequestId}:assistant:`)

@@ -16,9 +16,12 @@ type Statuses = Record<string, AgentStatus>;
 
 type AgentStatusState = {
   byExperienceId: Statuses;
+  textDrafts: Record<string, string>;
+  setTextDraft: (id: string, text: string) => void;
   acknowledgedRequestIds: Record<string, string>;
   locallyStartedRequestIds: Record<string, string>;
-  reservedExperienceId: string | null;
+  reservedExperienceIds: ReadonlySet<string>;
+  pendingStopIds: Record<string, string>;
   blockedEdit: { id: string; status: AgentStatus } | null;
   viewingId: string | null;
   requestedChatId: string | null;
@@ -27,6 +30,12 @@ type AgentStatusState = {
   reserve: (experienceId: string) => boolean;
   release: (experienceId: string) => void;
   start: (experienceId: string, requestId: string) => void;
+  acceptStop: (id: string, requestId: string) => void;
+  resolveStop: (
+    id: string,
+    requestId: string,
+    kind: 'success' | 'error' | 'cancelled',
+  ) => void;
   setSelection: (id: string, requestId: string, selectionId?: string) => void;
   finish: (
     experienceId: string,
@@ -43,9 +52,11 @@ type AgentStatusState = {
 
 const initial = () => ({
   byExperienceId: {},
+  textDrafts: {},
   acknowledgedRequestIds: {},
   locallyStartedRequestIds: {},
-  reservedExperienceId: null,
+  reservedExperienceIds: new Set<string>(),
+  pendingStopIds: {},
   blockedEdit: null,
   viewingId: null,
   requestedChatId: null,
@@ -55,30 +66,42 @@ const initial = () => ({
 export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
   ...initial(),
   reset: () => set(initial()),
+  setTextDraft: (id, text) =>
+    set((state) => {
+      const textDrafts = { ...state.textDrafts };
+      if (text) textDrafts[id] = text;
+      else delete textDrafts[id];
+      return { textDrafts };
+    }),
   reserve: (experienceId) => {
-    const state = get();
+    const { reservedExperienceIds, byExperienceId } = get();
     if (
-      state.reservedExperienceId ||
-      Object.values(state.byExperienceId).some(
-        (status) => status.kind === 'working',
-      )
+      reservedExperienceIds.has(experienceId) ||
+      byExperienceId[experienceId]?.kind === 'working'
     )
       return false;
-    set({ reservedExperienceId: experienceId });
+    set({
+      reservedExperienceIds: new Set(reservedExperienceIds).add(experienceId),
+    });
     return true;
   },
   release: (experienceId) =>
-    set((state) =>
-      state.reservedExperienceId === experienceId
-        ? { reservedExperienceId: null }
-        : state,
-    ),
+    set((state) => {
+      const reservedExperienceIds = new Set(state.reservedExperienceIds);
+      reservedExperienceIds.delete(experienceId);
+      return { reservedExperienceIds };
+    }),
   start: (id, requestId) => {
     set((state) => {
       const acknowledgedRequestIds = { ...state.acknowledgedRequestIds };
-      delete acknowledgedRequestIds[id];
+      const pendingStopIds = { ...state.pendingStopIds };
+      if (pendingStopIds[id]) acknowledgedRequestIds[id] = pendingStopIds[id];
+      if (acknowledgedRequestIds[id] === requestId)
+        delete acknowledgedRequestIds[id];
+      delete pendingStopIds[id];
       return {
         acknowledgedRequestIds,
+        pendingStopIds,
         locallyStartedRequestIds: {
           ...state.locallyStartedRequestIds,
           [id]: requestId,
@@ -90,6 +113,44 @@ export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
       };
     });
   },
+  // 204는 중지 접수다. 해당 활동을 바로 풀되 늦은 running 응답에는 다시 잠그지 않는다.
+  acceptStop: (id, requestId) =>
+    set((state) => {
+      const current = state.byExperienceId[id];
+      if (current?.requestId !== requestId || current.kind !== 'working')
+        return state;
+      const byExperienceId = { ...state.byExperienceId };
+      const locallyStartedRequestIds = { ...state.locallyStartedRequestIds };
+      delete byExperienceId[id];
+      delete locallyStartedRequestIds[id];
+      return {
+        byExperienceId,
+        locallyStartedRequestIds,
+        pendingStopIds: { ...state.pendingStopIds, [id]: requestId },
+      };
+    }),
+  resolveStop: (id, requestId, kind) =>
+    set((state) => {
+      if (state.pendingStopIds[id] !== requestId) return state;
+      const pendingStopIds = { ...state.pendingStopIds };
+      delete pendingStopIds[id];
+      if (state.byExperienceId[id]) return { pendingStopIds };
+      return kind === 'cancelled'
+        ? {
+            pendingStopIds,
+            acknowledgedRequestIds: {
+              ...state.acknowledgedRequestIds,
+              [id]: requestId,
+            },
+          }
+        : {
+            pendingStopIds,
+            byExperienceId: {
+              ...state.byExperienceId,
+              [id]: { kind, requestId },
+            },
+          };
+    }),
   setSelection: (id, requestId, selectionId) =>
     set((state) => {
       const current = state.byExperienceId[id];
@@ -157,7 +218,8 @@ export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
           continue;
         }
         const requestId = row.request_id;
-        if (seen[id] === requestId) continue;
+        if (seen[id] === requestId || state.pendingStopIds[id] === requestId)
+          continue;
         delete local[id];
         if (
           current?.requestId === requestId &&
@@ -184,6 +246,18 @@ export const useAgentStatusStore = create<AgentStatusState>((set, get) => ({
       };
     }),
 }));
+
+// 패널 전환이나 모바일 시트 닫기 후에도 미전송 입력을 해당 활동에만 복원한다.
+export function useAgentTextDraft(id: string | undefined) {
+  const input = useAgentStatusStore((s) => (id && s.textDrafts[id]) || '');
+  const setTextDraft = useAgentStatusStore((s) => s.setTextDraft);
+  return [
+    input,
+    (text: string) => {
+      if (id) setTextDraft(id, text);
+    },
+  ] as const;
+}
 
 export function isActivityLocked(id: string | null | undefined) {
   return (

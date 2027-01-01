@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useAgentTextDraft } from '@/features/experience/list/model/agentStatusStore';
 import { ExperienceAgentMain } from '@/features/experience/list/components/ExperienceAgentMain';
 import { useAgentSeen } from '@/features/experience/list/hooks/useAgentSeen';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
@@ -24,7 +24,7 @@ export function MobileConnectedAgent({
   const sessionRestoreAttempted = useAuthStore(
     (state) => state.sessionRestoreAttempted,
   );
-  const [input, setInput] = useState('');
+  const [input, setInput] = useAgentTextDraft(experienceId);
   const attachments = useAgentAttachments(experienceId);
 
   useAgentSeen(experienceId, true);

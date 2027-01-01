@@ -23,7 +23,10 @@ import {
 } from '@/features/experience/list/hooks/useAgentAttachments';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import type { Experience } from '@/features/experience/list/types';
-import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
+import {
+  useAgentStatusStore,
+  useAgentTextDraft,
+} from '@/features/experience/list/model/agentStatusStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import Image from 'next/image';
 import { KakaoMoveModal } from './KakaoMoveModal';
@@ -225,7 +228,7 @@ export function ExperienceListAgentPanel({
       ? experiences.find((item) => item.id === selection.id)
       : undefined;
   const showInitialSkeleton = !sessionRestoreAttempted || isContentLoading;
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [input, onInputChange] = useAgentTextDraft(experience?.id);
   const attachments = useAgentAttachments(experience?.id);
   const [panelWidth, setPanelWidth] = useState(PANEL_MIN_WIDTH);
   const reduceMotion = useReducedMotion();
@@ -441,10 +444,8 @@ export function ExperienceListAgentPanel({
                   visible={open}
                   view={view}
                   conversationOverride={conversations[experience.id]}
-                  input={drafts[experience.id] ?? ''}
-                  onInputChange={(value) =>
-                    setDrafts((prev) => ({ ...prev, [experience.id]: value }))
-                  }
+                  input={input}
+                  onInputChange={onInputChange}
                   attachments={attachments}
                 />
               )}
