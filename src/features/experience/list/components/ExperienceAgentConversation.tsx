@@ -3,11 +3,10 @@
 import { Fragment, useRef, useState } from 'react';
 import type { SelectionRequiredEvent, SelectionResult } from '@/api/ai/models';
 import styles from '@/styles/experience-agent.module.css';
-import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatusStore';
+import { normalizeAgentError } from '../api/experienceAgentError';
 import type { AgentMessageAttachment as StoredAttachment } from '../model/agentAttachments';
 import { AgentActionButton } from './agent/AgentActionButton';
 import { AgentErrorState } from './agent/AgentErrorState';
-import { formatAgentActionErrorMessage } from './agent/AgentToast';
 import {
   AgentResponseTurn,
   type AgentSelectedExperiencesData,
@@ -54,7 +53,8 @@ export type AgentConversation = {
   /** 작업 중 보조 문구 (`null`이면 숨김) */
   workingDescription?: string | null;
   stopping?: boolean;
-  notice?: string;
+  stopped?: { message?: string };
+  actionError?: { action: string; onDismiss: () => void };
   activeSelection?: {
     selection: SelectionRequiredEvent;
     issue?: { message: string; candidateIds?: string[] };
@@ -100,7 +100,7 @@ function AgentFailure({
   onActionError,
 }: {
   failure: NonNullable<AgentConversation['failure']>;
-  onActionError?: (message: string) => void;
+  onActionError?: (action: string, cause?: unknown) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [retryError, setRetryError] = useState<string>();
@@ -115,14 +115,9 @@ function AgentFailure({
       await failure.onRetry(failure.nodeId);
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
-      if (cause instanceof Error && cause.message === AGENT_BUSY_MESSAGE)
-        onActionError?.(AGENT_BUSY_MESSAGE);
-      else
-        setRetryError(
-          cause instanceof Error
-            ? cause.message
-            : '다시 시도하지 못했어요. 잠시 후 다시 시도해 주세요.',
-        );
+      const { serverMessage } = normalizeAgentError(cause).info;
+      if (serverMessage) setRetryError(serverMessage);
+      else onActionError?.('재시도');
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -165,14 +160,14 @@ export function ExperienceAgentConversation({
   workingText = '입력 내용을 확인하고 있어요.',
   workingDescription = DEFAULT_WORKING_DESCRIPTION,
   stopping,
-  notice,
+  stopped,
   activeSelection,
   failure,
   loadError,
   onActionError,
   onReattach,
 }: AgentConversation & {
-  onActionError?: (message: string) => void;
+  onActionError?: (action: string, cause?: unknown) => void;
   onReattach?: (file: StoredAttachment) => void;
 }) {
   if (loadError) {
@@ -190,7 +185,7 @@ export function ExperienceAgentConversation({
       await revert();
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        onActionError?.(formatAgentActionErrorMessage('되돌리기'));
+        onActionError?.('되돌리기');
       }
       // 응답 턴이 실패를 성공으로 표시하지 않도록 거부 상태를 유지한다.
       throw cause;
@@ -298,20 +293,19 @@ export function ExperienceAgentConversation({
                       cause.name === 'AbortError'
                     )
                       return;
-                    onActionError?.(
-                      cause instanceof Error
-                        ? cause.message
-                        : '경험을 선택하지 못했어요.',
-                    );
+                    onActionError?.('전송', cause);
                   }
                 },
               }}
             />
           </div>
         )}
-        {notice && (
+        {stopped && (
           <div role='status'>
-            <AgentResponseTurn content={notice} />
+            <AgentResponseTurn
+              content={stopped.message}
+              stopped={!stopped.message}
+            />
           </div>
         )}
       </div>

@@ -19,6 +19,9 @@ import {
   AGENT_FILE_ERRORS,
 } from '../components/agent/agentFileUtils';
 import type { AgentComposerFile } from '../components/agent/AgentComposer';
+import { formatAgentActionErrorMessage } from '../components/agent/AgentToast';
+
+const UPLOAD_ERROR = formatAgentActionErrorMessage('업로드');
 
 type Drafts = {
   sessionVersion: number;
@@ -113,7 +116,7 @@ export function useAgentAttachments(activityId: string | undefined) {
                 name: file.name,
                 size: file.size,
                 file,
-                message: error?.message ?? '파일을 업로드하지 못했어요.',
+                message: error?.serverMessage,
                 pending: error?.pending,
               }
             : item,
@@ -128,8 +131,11 @@ export function useAgentAttachments(activityId: string | undefined) {
 
   function addFiles(files: readonly File[], onUploadError?: () => void) {
     if (!activityId || !useAuthStore.getState().accessToken)
-      return '로그인 후 파일을 첨부해 주세요.';
-    const { valid, notice } = splitAgentFiles(files, currentFiles().length);
+      return UPLOAD_ERROR;
+    const { valid, notice, hasEmptyFile } = splitAgentFiles(
+      files,
+      currentFiles().length,
+    );
     const entries = valid.map((file) => ({
       key: crypto.randomUUID(),
       name: file.name,
@@ -139,7 +145,7 @@ export function useAgentAttachments(activityId: string | undefined) {
     }));
     if (entries.length) update((items) => [...items, ...entries]);
     for (const entry of entries) void upload(entry, onUploadError);
-    return notice;
+    return notice || (hasEmptyFile ? UPLOAD_ERROR : '');
   }
 
   function retry(key: string) {
@@ -169,9 +175,9 @@ export function useAgentAttachments(activityId: string | undefined) {
 
   function reattach(file: AgentMessageAttachment) {
     if (!activityId || !useAuthStore.getState().accessToken)
-      return '로그인 후 파일을 첨부해 주세요.';
+      return UPLOAD_ERROR;
     const { attachmentId, name, size } = file;
-    if (!attachmentId) return '원본 파일을 다시 선택해 주세요.';
+    if (!attachmentId) return UPLOAD_ERROR;
     const current = currentFiles();
     if (
       current.some(
@@ -180,7 +186,7 @@ export function useAgentAttachments(activityId: string | undefined) {
           item.attachment.attachmentId === attachmentId,
       )
     ) {
-      return '이미 첨부된 파일이에요.';
+      return UPLOAD_ERROR;
     }
     if (current.length >= AGENT_MAX_FILES) return AGENT_FILE_ERRORS.too_many;
     update((items) => [

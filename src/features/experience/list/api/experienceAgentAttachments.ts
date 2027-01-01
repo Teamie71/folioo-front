@@ -8,14 +8,22 @@ import {
   type PendingAgentUpload,
   type ReadyAgentAttachment,
 } from '../model/agentAttachments';
-import { agentHttpError, normalizeAgentError } from './experienceAgentError';
+import {
+  agentHttpError,
+  normalizeAgentError,
+  type ExperienceAgentError,
+} from './experienceAgentError';
 
 export class AgentAttachmentUploadError extends Error {
+  readonly serverMessage?: string;
+
   constructor(
-    message: string,
+    cause: string | ExperienceAgentError,
     readonly pending?: PendingAgentUpload,
   ) {
-    super(message);
+    super(typeof cause === 'string' ? cause : cause.message);
+    this.serverMessage =
+      typeof cause === 'string' ? undefined : cause.info.serverMessage;
     this.name = 'AgentAttachmentUploadError';
   }
 }
@@ -82,7 +90,7 @@ async function completeAgentUpload(
       );
     }
     throw new AgentAttachmentUploadError(
-      error.message,
+      error,
       (error.info.status ?? 0) >= 500 ? pending : undefined,
     );
   }
@@ -116,7 +124,7 @@ export async function uploadAgentAttachment(
     grant = response.result;
   } catch (cause) {
     signal.throwIfAborted();
-    throw new AgentAttachmentUploadError(normalizeAgentError(cause).message);
+    throw new AgentAttachmentUploadError(normalizeAgentError(cause));
   }
   signal.throwIfAborted();
   if (

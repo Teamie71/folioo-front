@@ -46,7 +46,7 @@ export type AgentAttachmentDraft = {
   | {
       status: 'error';
       file: File;
-      message: string;
+      message?: string;
       pending?: PendingAgentUpload;
     }
 );
@@ -62,9 +62,11 @@ export function splitAgentFiles(files: readonly File[], occupied: number) {
   const nonempty = files.filter((file) => file.size > 0);
   const { accepted, errors } = partitionAgentFiles(nonempty, occupied);
   const notices = errors.map((error) => AGENT_FILE_ERRORS[error]);
-  if (nonempty.length < files.length)
-    notices.push('내용이 없는 파일은 첨부할 수 없어요.');
-  return { valid: accepted, notice: notices.join(' ') };
+  return {
+    valid: accepted,
+    notice: notices.join(' '),
+    hasEmptyFile: nonempty.length < files.length,
+  };
 }
 
 export function readyAgentAttachments(files: readonly AgentAttachmentDraft[]) {

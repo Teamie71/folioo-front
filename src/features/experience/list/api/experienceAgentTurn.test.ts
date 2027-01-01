@@ -644,6 +644,42 @@ describe('selection and retry', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.each([429, 503])(
+    'keeps HTTP %i fallback text out of the load error UI',
+    (status) => {
+      const error = agentHttpError(status, { detail: { message: '  ' } });
+      expect(error.info.serverMessage).toBeUndefined();
+      expect(error.message).not.toBe('');
+    },
+  );
+
+  it('preserves server text even when it matches the local fallback', () => {
+    const message = agentHttpError(429, {}).message;
+    expect(
+      agentHttpError(429, { detail: { message } }).info.serverMessage,
+    ).toBe(message);
+  });
+
+  it.each(['sse', 'request'] as const)(
+    'uses only nonblank %s failure messages for display',
+    (source) => {
+      const body = { code: 'timeout', retryable: true, message: '  ' };
+      const failure = agentResponseError(body, source)!;
+      expect(failure.info.serverMessage).toBeUndefined();
+      expect(canRetryAgentFailure(failure)).toBe(true);
+      const message = '처리가 지연됐어요.\n다시 요청해 주세요.';
+      expect(
+        agentResponseError({ ...body, message }, source)?.info.serverMessage,
+      ).toBe(message);
+    },
+  );
+
+  it('retains cancellation without a server message for the default stopped response', () => {
+    const error = agentResponseError({ code: 'cancelled' }, 'request');
+    expect(error?.info.code).toBe('cancelled');
+    expect(error?.info.serverMessage).toBeUndefined();
+  });
+
   it('never offers retry for cancellation or a context limit and uses request retryability for other failures', () => {
     const failure = (code: string, retryable: boolean) =>
       agentResponseError({ code, message: '오류', retryable }, 'request')!;

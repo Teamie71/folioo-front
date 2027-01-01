@@ -144,7 +144,7 @@ export function useExperienceMap() {
       seeded || isGuest || sessionExpired || !failure
         ? undefined
         : {
-            message: failure.source === 'http' ? failure.message : undefined,
+            message: failure.info.serverMessage,
             onRetry: retryLoad,
           },
   };

@@ -7,6 +7,8 @@ export class ExperienceAgentError extends Error {
     message: string,
     readonly source: ErrorSource,
     readonly info: {
+      /** 서버 문구가 없을 때 컴포넌트 기본 문구를 사용할 수 있도록 구분한다. */
+      serverMessage?: string;
       status?: number;
       code?: string;
       retryable?: boolean;
@@ -17,6 +19,10 @@ export class ExperienceAgentError extends Error {
     super(message);
     this.name = 'ExperienceAgentError';
   }
+}
+
+function hasMessage(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
 }
 
 export function asRecord(value: unknown) {
@@ -30,15 +36,17 @@ export function agentHttpError(status: number, body: unknown) {
   const error =
     asRecord(response?.error) ?? asRecord(response?.detail) ?? response;
   const code = error?.errorCode ?? error?.code;
-  const message = error?.reason ?? error?.message ?? response?.detail;
+  const serverMessage = [error?.reason, error?.message, response?.detail].find(
+    hasMessage,
+  );
   return new ExperienceAgentError(
-    typeof message === 'string' && message.trim() !== ''
-      ? message
-      : status === 429
+    serverMessage ??
+      (status === 429
         ? '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.'
-        : '에이전트 연결에 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
+        : '에이전트 연결에 문제가 생겼어요. 잠시 후 다시 시도해 주세요.'),
     'http',
     {
+      serverMessage,
       status,
       code: typeof code === 'string' ? code : undefined,
       retryable:
@@ -51,10 +59,14 @@ export function agentHttpError(status: number, body: unknown) {
 
 export function agentResponseError(body: unknown, source: 'sse' | 'request') {
   const error = asRecord(body);
-  if (typeof error?.code !== 'string' || typeof error.message !== 'string')
-    return undefined;
+  if (typeof error?.code !== 'string') return undefined;
+  // 중지 완료는 문구가 누락돼도 일반 작업 실패로 처리하지 않는다.
+  const message =
+    error.message ?? (error.code === 'cancelled' ? '' : undefined);
+  if (typeof message !== 'string') return undefined;
   const candidateIds = asRecord(error.details)?.candidate_ids;
-  return new ExperienceAgentError(error.message, source, {
+  return new ExperienceAgentError(message, source, {
+    serverMessage: hasMessage(message) ? message : undefined,
     code: error.code,
     retryable: error.retryable === true,
     failedNode:

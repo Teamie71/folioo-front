@@ -132,7 +132,8 @@ export function useExperienceAgent(
     useState<SelectionRequiredEvent | null>(null);
   const [selectionIssue, setSelectionIssue] = useState<SelectionIssue>();
   const [stopping, setStopping] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const [stopped, setStopped] = useState<AgentConversation['stopped']>();
+  const [actionError, setActionError] = useState<string>();
   const [failure, setFailure] = useState<{
     requestId: string;
     error: ExperienceAgentError;
@@ -182,6 +183,19 @@ export function useExperienceAgent(
     [setTurnSelection],
   );
 
+  const reportActionError = useCallback((action: string, cause: unknown) => {
+    const { serverMessage } = normalizeAgentError(cause).info;
+    if (serverMessage) setError(serverMessage);
+    else setActionError(action);
+  }, []);
+
+  const reportSelectionError = useCallback((error: ExperienceAgentError) => {
+    const { serverMessage, candidateIds } = error.info;
+    if (serverMessage)
+      setSelectionIssue({ message: serverMessage, candidateIds });
+    else setActionError('전송');
+  }, []);
+
   const applyCommit = useCallback(
     async (requestId: string, commit: ConfirmedCommit, signal: AbortSignal) => {
       if (
@@ -192,12 +206,11 @@ export function useExperienceAgent(
         return;
       try {
         await refreshCommittedMap(commit);
-      } catch {
-        if (!signal.aborted)
-          setError('저장은 완료됐지만 경험맵을 불러오지 못했어요.');
+      } catch (cause) {
+        if (!signal.aborted) reportActionError('경험맵 조회', cause);
       }
     },
-    [blockId],
+    [blockId, reportActionError],
   );
 
   const finishTurn = useCallback(
@@ -218,8 +231,8 @@ export function useExperienceAgent(
       const cancelled = failureError?.info.code === 'cancelled';
       resetTurn(scope);
       setError(null);
-      setNotice(
-        cancelled ? failureError.message || '작업을 중지했어요.' : undefined,
+      setStopped(
+        cancelled ? { message: failureError.info.serverMessage } : undefined,
       );
       setFailure(
         failureError && !cancelled
@@ -255,12 +268,12 @@ export function useExperienceAgent(
             })
             .catch((cause) => {
               if (!signal.aborted && !failed)
-                setError(normalizeAgentError(cause).message);
+                reportActionError('대화 조회', cause);
             }),
         result.commit && applyCommit(requestId, result.commit, signal),
       ]);
     },
-    [applyHistory, blockId, applyCommit, resetTurn],
+    [applyHistory, blockId, applyCommit, reportActionError, resetTurn],
   );
 
   const reconcileRequest = useCallback(
@@ -343,9 +356,9 @@ export function useExperienceAgent(
         resetTurn(scope);
       }
       setHistoryLoaded(true);
-      setError(error.message);
+      reportActionError('작업 결과 조회', error);
     },
-    [blockId, resetTurn],
+    [blockId, reportActionError, resetTurn],
   );
 
   const resumeRequest = useCallback(
@@ -385,7 +398,8 @@ export function useExperienceAgent(
     setActiveSelection(null);
     setSelectionIssue(undefined);
     setStopping(false);
-    setNotice(undefined);
+    setStopped(undefined);
+    setActionError(undefined);
     setLiveTurns({});
     setItems(history ?? []);
     if (!blockId || !/^\d+$/.test(blockId) || !authenticated) {
@@ -457,7 +471,7 @@ export function useExperienceAgent(
         setHistoryLoaded(true);
         setError(null);
         setLoadError({
-          message: normalizeAgentError(cause).message,
+          message: normalizeAgentError(cause).info.serverMessage,
           onRetry: restore,
         });
       } finally {
@@ -571,6 +585,7 @@ export function useExperienceAgent(
       let session: { sessionId: string; ticket: string } | undefined;
       let accepted = false;
       setError(null);
+      setActionError(undefined);
       if (submittedSelection) setSelectionIssue(undefined);
 
       try {
@@ -605,7 +620,7 @@ export function useExperienceAgent(
           setStoppableRequestId(null);
           setWorkingRequestId(requestId);
           setWorkingText(undefined);
-          setNotice(undefined);
+          setStopped(undefined);
           if ('text' in input) setFailure(undefined);
         }
         if (!requestId) return;
@@ -731,10 +746,7 @@ export function useExperienceAgent(
           canDisplaySelection(scope, blockId, submittedSelection) &&
           turn.error?.info.code === 'selection_overlap'
         ) {
-          setSelectionIssue({
-            message: turn.error.message,
-            candidateIds: turn.error.info.candidateIds,
-          });
+          reportSelectionError(turn.error);
           return;
         }
 
@@ -746,10 +758,7 @@ export function useExperienceAgent(
             submittedSelection?.selection_id === turn.selection.selection_id &&
             turn.error
           ) {
-            setSelectionIssue({
-              message: turn.error.message,
-              candidateIds: turn.error.info.candidateIds,
-            });
+            reportSelectionError(turn.error);
           }
           return;
         }
@@ -767,10 +776,7 @@ export function useExperienceAgent(
             scope.selection?.selection_id === submittedSelection.selection_id &&
             selectionError
           ) {
-            setSelectionIssue({
-              message: selectionError.message,
-              candidateIds: selectionError.info.candidateIds,
-            });
+            reportSelectionError(selectionError);
           }
         } catch (cause) {
           signal.throwIfAborted();
@@ -793,7 +799,10 @@ export function useExperienceAgent(
             );
           } else {
             // 포커스 복귀나 재접속에서 같은 요청의 조회를 이어간다.
-            setError((turn.error ?? streamError ?? recoveryError).message);
+            reportActionError(
+              submittedSelection ? '전송' : '작업 결과 조회',
+              turn.error ?? streamError ?? recoveryError,
+            );
           }
         }
       } catch (cause) {
@@ -825,6 +834,8 @@ export function useExperienceAgent(
       finishTurn,
       reconcileRequest,
       applyCommit,
+      reportActionError,
+      reportSelectionError,
       resetTurn,
       setTurnSelection,
       view,
@@ -917,7 +928,7 @@ export function useExperienceAgent(
         if (scope === scopeRef.current) setRevertedMessageId(messageId);
       } catch (cause) {
         if (scope === scopeRef.current && cause instanceof ExperienceAgentError)
-          setError(cause.message);
+          setError(cause.info.serverMessage ?? null);
         throw cause;
       }
     };
@@ -928,7 +939,10 @@ export function useExperienceAgent(
     isWorking: Boolean(workingRequestId),
     workingText,
     stopping,
-    notice,
+    stopped,
+    actionError: actionError
+      ? { action: actionError, onDismiss: () => setActionError(undefined) }
+      : undefined,
     ...(activeSelection && {
       activeSelection: {
         selection: activeSelection,
@@ -940,7 +954,7 @@ export function useExperienceAgent(
       failure: {
         nodeId: failure.error.info.failedNode ?? 'unknown',
         code: failure.error.info.code,
-        message: failure.error.message,
+        message: failure.error.info.serverMessage,
         retryable: canRetryAgentFailure(failure.error),
         ...(canRetryAgentFailure(failure.error) && {
           onRetry: () =>

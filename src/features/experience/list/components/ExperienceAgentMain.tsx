@@ -11,6 +11,7 @@ import { AgentValidationToast } from './AgentValidationToast';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ExperienceAgentSkeleton } from './ExperienceAgentSkeleton';
 import { AgentComposer, type AgentComposerFile } from './agent/AgentComposer';
+import { normalizeAgentError } from '../api/experienceAgentError';
 import type { AgentMessageAttachment } from '../model/agentAttachments';
 import { AgentErrorState } from './agent/AgentErrorState';
 import { AgentPromptCards } from './agent/AgentPromptCards';
@@ -93,7 +94,7 @@ export function ExperienceAgentMain({
     (conversation.messages.length ||
       conversation.isWorking ||
       conversation.activeSelection ||
-      conversation.notice ||
+      conversation.stopped ||
       conversation.failure),
   );
   const [sentCount, setSentCount] = useState(0);
@@ -192,8 +193,25 @@ export function ExperienceAgentMain({
   const [notice, setNotice] = useState<{ message: string; id: number } | null>(
     null,
   );
-  const showNotice = (message: string) =>
+  const actionError = conversation?.actionError;
+  const toast = notice
+    ? { ...notice, onDismiss: () => setNotice(null) }
+    : actionError && {
+        id: actionError.action,
+        message: formatAgentActionErrorMessage(actionError.action),
+        onDismiss: actionError.onDismiss,
+      };
+  const showNotice = (message: string) => {
+    actionError?.onDismiss();
     setNotice((prev) => ({ message, id: (prev?.id ?? 0) + 1 }));
+  };
+  const showActionError = (action: string, cause?: unknown) => {
+    if (cause instanceof DOMException && cause.name === 'AbortError') return;
+    const serverMessage = cause
+      ? normalizeAgentError(cause).info.serverMessage
+      : undefined;
+    showNotice(serverMessage ?? formatAgentActionErrorMessage(action));
+  };
 
   const hasUploading = resolvedAttachments.some(
     (item) => item.status === 'uploading',
@@ -233,11 +251,7 @@ export function ExperienceAgentMain({
         );
       }
     } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        showNotice(
-          cause instanceof Error ? cause.message : '채팅을 전송하지 못했어요.',
-        );
-      }
+      showActionError('전송', cause);
     } finally {
       sendInFlight.current = false;
       setSubmitting(false);
@@ -273,7 +287,7 @@ export function ExperienceAgentMain({
       ) : hasConversation && conversation ? (
         <ExperienceAgentConversation
           {...conversation}
-          onActionError={showNotice}
+          onActionError={showActionError}
           onReattach={
             onReattach && !submitting
               ? (file) => {
@@ -313,14 +327,7 @@ export function ExperienceAgentMain({
         onSend={send}
         onStop={
           onStop
-            ? () =>
-                onStop().catch((cause) =>
-                  showNotice(
-                    cause instanceof Error
-                      ? cause.message
-                      : '작업을 중지하지 못했어요.',
-                  ),
-                )
+            ? () => onStop().catch((cause) => showActionError('중지', cause))
             : undefined
         }
         canSend={canSend && !effectiveLoadError}
@@ -355,12 +362,12 @@ export function ExperienceAgentMain({
         />
       )}
 
-      {notice && (
+      {toast && (
         <AgentValidationToast
-          key={notice.id}
-          message={notice.message}
+          key={toast.id}
+          message={toast.message}
           anchor={composer}
-          onDismiss={() => setNotice(null)}
+          onDismiss={toast.onDismiss}
         />
       )}
 

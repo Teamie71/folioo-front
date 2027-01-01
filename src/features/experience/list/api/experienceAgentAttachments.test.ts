@@ -110,8 +110,19 @@ describe('agent attachment uploads', () => {
 
     await expect(
       uploadAgentAttachment(file, new AbortController().signal),
-    ).rejects.toMatchObject({ message: reason, pending: undefined });
+    ).rejects.toMatchObject({
+      message: reason,
+      serverMessage: reason,
+      pending: undefined,
+    });
     expect(put).not.toHaveBeenCalled();
+  });
+
+  it('leaves the file card text unset on a network failure', async () => {
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(
+      uploadAgentAttachment(file, new AbortController().signal),
+    ).rejects.toMatchObject({ serverMessage: undefined });
   });
 
   it.each([{ status: 'PENDING' }, { attachment_id: 'different-id' }])(
@@ -126,6 +137,7 @@ describe('agent attachment uploads', () => {
         uploadAgentAttachment(file, new AbortController().signal, pending),
       ).rejects.toMatchObject({
         message: '파일의 업로드가 완료되지 않았어요.',
+        serverMessage: undefined,
         pending: undefined,
       });
     },
@@ -202,6 +214,7 @@ describe('agent attachment uploads', () => {
 
     await expect(uploadAgentAttachment(file, signal)).rejects.toMatchObject({
       message: reason,
+      serverMessage: reason,
       pending,
     });
     await expect(
@@ -282,7 +295,7 @@ describe('agent attachment draft', () => {
     const sized = (name: string, size: number) =>
       Object.defineProperty(new File(['x'], name), 'size', { value: size });
     const maximum = sized('sample.PDF', AGENT_MAX_FILE_SIZE_BYTES);
-    const { valid, notice } = splitAgentFiles(
+    const { valid, notice, hasEmptyFile } = splitAgentFiles(
       [
         new File(['text'], 'unsupported.constructor'),
         new File([], 'empty.txt'),
@@ -296,8 +309,17 @@ describe('agent attachment draft', () => {
     expect(valid).toEqual([file, maximum]);
     expect(notice).toContain('100MB');
     expect(notice).toContain('최대 5개');
-    expect(notice).toContain('내용이 없는');
+    expect(hasEmptyFile).toBe(true);
     expect(notice).toContain(AGENT_FILE_ERRORS.invalid_type);
+  });
+
+  it('flags empty files separately from the specified attachment validation messages', () => {
+    expect(splitAgentFiles([new File([], 'empty.txt')], 0)).toEqual({
+      valid: [],
+      notice: '',
+      hasEmptyFile: true,
+    });
+    expect(splitAgentFiles([file], 0).hasEmptyFile).toBe(false);
   });
 
   it('retains selection order and only includes READY attachments', () => {
