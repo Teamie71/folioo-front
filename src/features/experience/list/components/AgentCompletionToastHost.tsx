@@ -48,6 +48,7 @@ export function AgentCompletionToastHost() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [focused, setFocused] = useState(false);
   const stack = useRef<HTMLDivElement>(null);
+  const hasNotices = useRef(false);
   const reducedMotion = useReducedMotion();
 
   // inline 배치에서도 탭을 떠난 동안에는 자동 닫힘 시간을 세지 않는다.
@@ -65,14 +66,19 @@ export function AgentCompletionToastHost() {
     };
   }, []);
 
-  // 빈 자리는 아래 알림이 위로 채운다. 모두 닫히면 다음 묶음은 다시 우측 하단에서 시작한다.
+  // 퇴장하는 알림의 자리를 페이드아웃이 끝날 때까지 유지한다.
   useLayoutEffect(() => {
+    hasNotices.current = notices.length > 0;
     const container = stack.current;
-    if (!container) return;
-    container.style.minHeight = notices.length
-      ? `min(${container.offsetHeight}px, 100dvh - 48px)`
-      : '';
+    if (!container || !hasNotices.current) return;
+    container.style.minHeight = `min(${container.offsetHeight}px, 100dvh - 48px)`;
   }, [notices]);
+
+  const handleExitComplete = () => {
+    // 퇴장 도중 새 알림이 도착했다면 현재 묶음의 높이를 유지한다.
+    if (!hasNotices.current && stack.current)
+      stack.current.style.minHeight = '';
+  };
 
   useEffect(() => {
     return useAgentStatusStore.subscribe((state, previous) => {
@@ -158,7 +164,7 @@ export function AgentCompletionToastHost() {
       ref={stack}
       className='pointer-events-none fixed right-[20px] bottom-[24px] z-[1000] flex max-h-[calc(100dvh-48px)] max-w-[calc(100vw-36px)] flex-col items-end gap-[8px]'
     >
-      <AnimatePresence mode='popLayout'>
+      <AnimatePresence onExitComplete={handleExitComplete}>
         {notices.map((notice) => (
           <motion.div
             key={
