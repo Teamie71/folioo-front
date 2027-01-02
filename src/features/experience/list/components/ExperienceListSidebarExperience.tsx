@@ -33,7 +33,10 @@ import {
   AgentStatusIndicator,
   agentStatusLabel,
 } from '@/features/experience/list/components/AgentStatusIndicator';
-import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
+import {
+  useAgentStatusStore,
+  blockActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
 import { useAuthStore } from '@/store/useAuthStore';
 
 type Props = {
@@ -73,6 +76,7 @@ export function ExperienceListSidebarExperience({
     AGENT_PANEL_MODE === 'chat' && accessToken ? currentStatus : undefined;
   const statusLabel = agentStatusLabel(agentStatus?.kind);
 
+  const locked = agentStatus?.kind === 'working';
   const isExpDragging = draggingId === item.id;
 
   const focusExperience = () => {
@@ -102,6 +106,7 @@ export function ExperienceListSidebarExperience({
       label: '이름 변경',
       // 메뉴가 닫히면서 포커스를 가져가므로 한 틱 뒤에 편집을 켠다.
       onSelect: () => {
+        if (blockActivityEdit(item.id)) return;
         window.setTimeout(() => setRequestRename(true), 50);
       },
     },
@@ -192,11 +197,14 @@ export function ExperienceListSidebarExperience({
           className='w-full min-w-0 flex-1 cursor-pointer text-left'
           aria-label={`${item.name}${statusLabel ? `, ${statusLabel}` : ''}`}
         >
-          <span className='inline-flex max-w-full items-center'>
+          <span
+            className='inline-flex max-w-full items-center'
+            onDoubleClickCapture={() => blockActivityEdit(item.id)}
+          >
             <EditableLabel
               value={item.name}
               placeholder={EXPERIENCE_NAME_PLACEHOLDER}
-              editable
+              editable={!locked}
               maxLength={20}
               onCommit={(next) => renameExperience(item.id, next)}
               requestEdit={requestRename}

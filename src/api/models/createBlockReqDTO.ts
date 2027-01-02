@@ -22,4 +22,8 @@ export interface CreateBlockReqDTO {
   content?: CreateBlockReqDTOContent;
   /** 요청 전 GET /experience-map으로 읽은 mapVersion. 그 사이 다른 요청이 먼저 반영돼 현재 값과 다르면 409로 거부된다. */
   expectedMapVersion: string;
+  /** 편집 대상이 속한 활동(EXPERIENCE) ID. expectedActivityVersion과 함께 보낸다. */
+  expectedActivityId?: string;
+  /** 요청 전 GET /experience-map으로 읽은 대상 활동의 experienceMeta.activityVersion. expectedActivityId와 함께 보낸다. 편집이 그 활동 하나만 바꾸면 이 값만 비교하고, 다른 활동의 변경으로 mapVersion만 달라졌으면 저장한다. 활동 버전이 다르면 409(EXPERIENCE_MAP4093). 생략했거나 대상이 그 사이 다른 활동으로 옮겨졌으면, 활동 밖 편집(그룹 생성, 이름 변경, 활동의 그룹 이동)과 두 활동에 걸친 이동과 같이 expectedMapVersion으로 비교한다. */
+  expectedActivityVersion?: string;
 }

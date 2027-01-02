@@ -1,7 +1,17 @@
+import { queryClient } from '@/lib/queryClient';
+import { isActivityLocked } from '../model/agentStatusStore';
+import {
+  experienceMapAiControllerRevert,
+  getExperienceMapAiControllerGetActivityStatusesQueryKey,
+} from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { agentHttpError, normalizeAgentError } from './experienceAgentError';
+import type { ConfirmedCommit } from './experienceAgentTurn';
+import { findBlock } from '../utils/blockTreeUtils';
 import { BlockResDTOKind } from '@/api/models';
 import type {
   CreateBlockReqDTOContent,
   CreateBlockReqDTOKind,
+  RevertResDTO,
   UpdateBlockContentReqDTOContent,
 } from '@/api/models';
 import {
@@ -56,7 +66,12 @@ let handlers: SyncHandlers | null = null;
  */
 let guestMode = false;
 let queue: Promise<void> = Promise.resolve();
-let mapVersion: string | null = null;
+// 쓰기 중간에 읽은 버전과 실제 화면에 반영한 버전을 구분한다.
+let writeBase: ListStateFromServer | null = null;
+let appliedVersion: bigint | null = null;
+// POST 성공 뒤 재조회만 실패하면 같은 작업을 다시 되돌리지 않는다.
+let unreflectedRevert: RevertResDTO | null = null;
+let generation = 0;
 /** 큐에 남아 있는 작업 수. 0이 될 때만 화면을 서버 상태로 맞춘다. */
 let pending = 0;
 /** 낙관적으로 만든 임시 id → 서버가 돌려준 실제 블록 id */
@@ -78,7 +93,10 @@ export function isExperienceMapGuestMode(): boolean {
 /** 로그아웃·페이지 재진입 등으로 맵을 처음부터 다시 읽을 때 호출한다. */
 export function resetExperienceMapSync() {
   queue = Promise.resolve();
-  mapVersion = null;
+  generation += 1;
+  writeBase = null;
+  appliedVersion = null;
+  unreflectedRevert = null;
   pending = 0;
   idAliases.clear();
 }
@@ -115,7 +133,8 @@ function serverId(clientId: string): string {
   let id = clientId;
   const visited = new Set<string>();
   while (idAliases.has(id)) {
-    if (visited.has(id)) throw new Error(`블록 ID 별칭이 순환합니다: ${clientId}`);
+    if (visited.has(id))
+      throw new Error(`블록 ID 별칭이 순환합니다: ${clientId}`);
     visited.add(id);
     id = idAliases.get(id)!;
   }
@@ -127,90 +146,192 @@ export function resolveSyncedId(clientId: string): string {
   return serverId(clientId);
 }
 
-async function fetchMap(): Promise<ListStateFromServer> {
+// 읽기·되돌리기도 기존 쓰기 큐에서 실행한다. 오류는 호출자에게 돌려주되 큐는 계속 진행한다.
+function serialize<T>(run: () => Promise<T>) {
+  const epoch = generation;
+  const task = queue.then(() => {
+    if (epoch !== generation) throw new DOMException('Map reset', 'AbortError');
+    return run();
+  });
+  queue = task.then(
+    () => undefined,
+    () => undefined,
+  );
+  return task;
+}
+
+async function fetchMap(publish = false, minimumVersion?: number) {
+  const epoch = generation;
   const response = await experienceMapControllerGetMap();
-  const result = response.result;
-  if (!result) throw new Error('경험 맵 응답이 비어 있습니다.');
+  if (epoch !== generation) throw new DOMException('Map reset', 'AbortError');
+  if (!response.result || response.isSuccess === false)
+    throw new Error('경험 맵 응답이 비어 있습니다.');
 
-  const snapshot = toListState(result);
-  mapVersion = snapshot.mapVersion;
-  return snapshot;
-}
+  const snapshot = toListState(response.result);
+  const version = BigInt(snapshot.mapVersion);
+  if (
+    (appliedVersion !== null && version < appliedVersion) ||
+    (unreflectedRevert && version < BigInt(unreflectedRevert.map_version)) ||
+    (minimumVersion !== undefined && version < BigInt(minimumVersion))
+  )
+    throw new Error('경험 맵 버전이 최신 상태가 아닙니다.');
 
-/**
- * 쓰기에 필요한 최신 mapVersion.
- *
- * 작업 도중의 조회 결과로는 화면을 갱신하지 않는다.
- * 템플릿처럼 여러 블록을 연달아 만드는 중에 화면을 덮어쓰면
- * 아직 서버에 없는 낙관적 블록이 사라졌다 다시 나타나 보이기 때문이다.
- */
-async function currentVersion(): Promise<string> {
-  if (mapVersion != null) return mapVersion;
-  const snapshot = await fetchMap();
-  return snapshot.mapVersion;
-}
-
-/**
- * 쓰기 한 건을 실행한다.
- * 쓰기가 성공하면 서버의 mapVersion이 올라가므로 로컬 값을 버리고 다시 읽게 한다.
- */
-async function write<T>(run: (expectedMapVersion: string) => Promise<T>) {
-  const version = await currentVersion();
-  try {
-    return await run(version);
-  } finally {
-    mapVersion = null;
+  // 조회 중 편집이 시작됐다면 화면과 해당 편집의 기준 버전을 덮어쓰지 않는다.
+  if (publish && pending > 0) return snapshot;
+  writeBase = snapshot;
+  if (publish) {
+    appliedVersion = version;
+    unreflectedRevert = null;
+    handlers?.onSnapshot(snapshot);
   }
-}
-
-/** 최초 로딩. 스토어를 서버 상태로 채운다. */
-export async function loadExperienceMap(): Promise<ListStateFromServer> {
-  const snapshot = await fetchMap();
-  idAliases.clear();
-  handlers?.onSnapshot(snapshot);
   return snapshot;
 }
 
-/**
- * 사용자 조작 한 번(=낙관적 반영 한 번)에 대응하는 서버 작업을 큐에 넣는다.
- * 작업이 끝나면 성공·실패와 무관하게 맵을 다시 읽어 화면을 서버 상태로 맞춘다.
- */
-function enqueue(run: () => Promise<void>): Promise<void> {
-  // 비로그인 편집은 서버에 저장하지 않는다.
-  if (guestMode) return Promise.resolve();
-  pending += 1;
-  queue = queue
-    .then(run)
-    .catch((error) => {
-      handlers?.onError(error);
-    })
-    .then(async () => {
-      pending -= 1;
-      // 대기 중인 작업이 더 있으면 마지막 하나가 끝난 뒤에 한 번만 화면을 맞춘다.
-      if (pending > 0) return;
-      try {
-        /*
-         * 생성 응답의 children은 항상 빈 배열이라(활동을 만들면 서버가 SECTION 5종을
-         * 함께 만들지만 응답에 담기지 않는다) 화면은 반드시 이 재조회 결과로 그린다.
-         */
-        const snapshot = await fetchMap();
-        /*
-         * 조회하는 사이에 새 작업이 들어왔다면 그 작업의 낙관적 변경이 아직
-         * 서버에 없다. 지금 반영하면 방금 만든 블록이 사라졌다 돌아오므로,
-         * 그 작업이 끝난 뒤의 재조회에 맡긴다.
-         */
-        if (pending > 0) return;
-        handlers?.onSnapshot(snapshot);
-      } catch (error) {
-        handlers?.onError(error);
-      }
+// 한 활동 내부의 변경에만 활동 잠금을 함께 보낸다. 그룹·활동 이동과 활동 간 이동은 맵 단위다.
+function editVersions(
+  snapshot: ListStateFromServer,
+  target?: string,
+  move?: { parentId?: string },
+) {
+  const map = { expectedMapVersion: snapshot.mapVersion };
+  if (!target) return map;
+  const id = serverId(target);
+  const activity = snapshot.experiences.find(
+    (e) => e.id === id || findBlock(e.blocks, id),
+  );
+  if (!activity) return map;
+  if (move) {
+    if (activity.id === id) return map;
+    const parent = move.parentId && serverId(move.parentId);
+    if (parent && parent !== activity.id && !findBlock(activity.blocks, parent))
+      return map;
+  }
+  const version = snapshot.activityMetaById[activity.id]?.activityVersion;
+  return version == null
+    ? map
+    : {
+        ...map,
+        expectedActivityId: activity.id,
+        expectedActivityVersion: version,
+      };
+}
+
+function refreshLockedStatus(code?: string) {
+  if (code === 'EXPERIENCE_MAP4094')
+    void queryClient.invalidateQueries({
+      queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
     });
-  /*
-   * 별칭(임시 id → 서버 id)은 여기서 지우지 않는다.
-   * "만들고 곧바로 옮기기"처럼 한 조작이 여러 작업으로 나뉘는 경우가 있어,
-   * 뒤따르는 작업이 아직 임시 id를 들고 있을 수 있다. (페이지 재진입 시 한 번에 비운다)
-   */
-  return queue;
+}
+
+async function write<T>(run: (snapshot: ListStateFromServer) => Promise<T>) {
+  const epoch = generation;
+  const snapshot = writeBase ?? (await fetchMap());
+  writeBase = null;
+  const response = await run(snapshot).catch((cause) => {
+    if (epoch === generation)
+      refreshLockedStatus(normalizeAgentError(cause).info.code);
+    throw cause;
+  });
+  if (epoch !== generation) throw new DOMException('Map reset', 'AbortError');
+  return response;
+}
+
+export function loadExperienceMap() {
+  return serialize(() => fetchMap(true));
+}
+
+/** SSE, 요청 복구, 사이드바가 같은 저장을 보고해도 큐 실행 시 이미 반영된 버전은 건너뛴다. */
+export function refreshCommittedMap(commit: ConfirmedCommit) {
+  return serialize(async () => {
+    if (guestMode || pending > 0) return;
+    if (appliedVersion !== null && appliedVersion >= BigInt(commit.map_version))
+      return;
+    await fetchMap(true, commit.map_version);
+  });
+}
+
+// 저장 없는 답변 뒤에는 맵 버전이 같아도 이전 작업의 되돌리기 가능 여부가 달라질 수 있다.
+export async function refreshRevertEligibility(
+  activityId: string,
+  requestId: string,
+) {
+  const snapshot = writeBase;
+  const previousId =
+    snapshot?.activityMetaById[activityId]?.revertibleRequestId;
+  if (!previousId || previousId === requestId) return;
+  return serialize(async () => {
+    // 다른 조회나 편집이 이미 최신 활동 정보를 반영했다면 다시 읽지 않는다.
+    if (guestMode || pending > 0 || writeBase !== snapshot) return;
+    await fetchMap(true);
+  });
+}
+
+export function revertAgentCommit(activityId: string, requestId: string) {
+  return serialize(async () => {
+    if (guestMode) throw new Error('되돌릴 수 없는 요청입니다.');
+    const previous = unreflectedRevert;
+    const base = writeBase ?? (await fetchMap(true));
+    if (
+      previous?.activity_id === activityId &&
+      previous.reverted_request_id === requestId
+    )
+      return;
+    if (
+      isActivityLocked(activityId) ||
+      base.activityMetaById[activityId]?.revertibleRequestId !== requestId
+    )
+      throw new Error('되돌릴 수 없는 요청입니다.');
+    const epoch = generation;
+    const response = await experienceMapAiControllerRevert({
+      activity_id: activityId,
+      request_id: requestId,
+    }).catch(async (cause) => {
+      const error = normalizeAgentError(cause);
+      if (epoch === generation) refreshLockedStatus(error.info.code);
+      // 버전 충돌·잠금·만료 후 서버의 최신 되돌리기 가능 여부를 다시 확인한다.
+      if (
+        epoch === generation &&
+        (error.info.status === 409 || error.info.status === 410)
+      )
+        await fetchMap(true).catch(() => undefined);
+      throw error;
+    });
+    if (epoch !== generation) return;
+    const result = response.result;
+    if (
+      response.isSuccess === false ||
+      result?.activity_id !== activityId ||
+      result.reverted_request_id !== requestId
+    )
+      throw agentHttpError(200, response);
+    writeBase = null;
+    unreflectedRevert = result;
+    await fetchMap(true);
+  });
+}
+
+function enqueue(run: () => Promise<void>): Promise<void> {
+  if (guestMode) return Promise.resolve();
+  const epoch = generation;
+  pending += 1;
+  return serialize(async () => {
+    try {
+      await run();
+    } catch (error) {
+      if (epoch === generation) handlers?.onError(error);
+    } finally {
+      if (epoch === generation) pending -= 1;
+    }
+    // 마지막 작업의 재조회로 임시 블록과 AI 변경을 함께 반영한다.
+    // 뒤따르는 편집이 임시 ID를 사용할 수 있어 별칭은 초기화 시에만 비운다.
+    if (epoch === generation && pending === 0) {
+      try {
+        await fetchMap(true);
+      } catch (error) {
+        if (epoch === generation) handlers?.onError(error);
+      }
+    }
+  });
 }
 
 async function createBlock(params: {
@@ -220,12 +341,12 @@ async function createBlock(params: {
   content: string | null;
 }): Promise<string> {
   const parentId = params.parentId ? serverId(params.parentId) : undefined;
-  const response = await write((expectedMapVersion) =>
+  const response = await write((snapshot) =>
     experienceMapControllerCreateBlock({
       kind: params.kind,
       ...(parentId ? { parentId } : {}),
       content: toContentPayload<CreateBlockReqDTOContent>(params.content),
-      expectedMapVersion,
+      ...editVersions(snapshot, parentId),
     }),
   ).catch((error) => {
     throw describeApiError(
@@ -246,11 +367,11 @@ async function moveBlockTo(
   position: number,
   parentId?: string,
 ) {
-  await write((expectedMapVersion) =>
+  await write((snapshot) =>
     experienceMapControllerMoveBlock(serverId(blockId), {
       ...(parentId ? { parentId: serverId(parentId) } : {}),
       position,
-      expectedMapVersion,
+      ...editVersions(snapshot, blockId, { parentId }),
     }),
   ).catch((error) => {
     throw describeApiError(error, `블록 이동 실패 (blockId=${blockId})`);
@@ -300,12 +421,12 @@ async function mergeDraftSubtree(draftBlock: Block, serverBlock: Block) {
   idAliases.set(draftBlock.id, serverBlock.id);
 
   if (draftBlock.editable && draftBlock.text !== serverBlock.text) {
-    await write((expectedMapVersion) =>
+    await write((snapshot) =>
       experienceMapControllerUpdateBlockContent(serverBlock.id, {
         content: toContentPayload<UpdateBlockContentReqDTOContent>(
           draftBlock.text,
         ),
-        expectedMapVersion,
+        ...editVersions(snapshot, serverBlock.id),
       }),
     ).catch((error) => {
       throw describeApiError(
@@ -375,10 +496,10 @@ export function syncCreateBlocks(
 
 export function syncUpdateContent(blockId: string, text: string) {
   enqueue(() =>
-    write((expectedMapVersion) =>
+    write((snapshot) =>
       experienceMapControllerUpdateBlockContent(serverId(blockId), {
         content: toContentPayload<UpdateBlockContentReqDTOContent>(text),
-        expectedMapVersion,
+        ...editVersions(snapshot, blockId),
       }),
     )
       .then(() => undefined)
@@ -394,9 +515,9 @@ export function syncUpdateContent(blockId: string, text: string) {
 export function syncDeleteBlocks(blockIds: string[]) {
   return enqueue(async () => {
     for (const blockId of blockIds) {
-      await write((expectedMapVersion) =>
+      await write((snapshot) =>
         experienceMapControllerDeleteBlock(serverId(blockId), {
-          expectedMapVersion,
+          ...editVersions(snapshot, blockId),
         }),
       ).catch((error) => {
         throw describeApiError(error, `블록 삭제 실패 (blockId=${blockId})`);
@@ -415,7 +536,7 @@ export function syncImportGuestDraft(draft: {
   groups: Group[];
   experiences: Experience[];
 }) {
-  enqueue(async () => {
+  return enqueue(async () => {
     // 서버의 미분류 그룹으로 임시 미분류의 활동을 옮겨 붙인다.
     const serverState = await fetchMap();
     const serverUnclassifiedId = serverState.groups.find(
@@ -542,7 +663,9 @@ export function syncRestoreHistory(from: HistoryTree, to: HistoryTree) {
     const initial = await fetchMap();
     const existing = new Set(historyNodes(initial).map((node) => node.id));
 
-    const serverUnclassified = initial.groups.find((group) => group.isUnclassified);
+    const serverUnclassified = initial.groups.find(
+      (group) => group.isUnclassified,
+    );
     const guestUnclassified = to.groups.find((group) => group.isUnclassified);
     if (
       serverUnclassified &&
@@ -585,9 +708,9 @@ export function syncRestoreHistory(from: HistoryTree, to: HistoryTree) {
       if (restored?.blocks.length) {
         for (const section of created.blocks) {
           for (const child of section.children) {
-            await write((expectedMapVersion) =>
+            await write((snapshot) =>
               experienceMapControllerDeleteBlock(child.id, {
-                expectedMapVersion,
+                ...editVersions(snapshot, child.id),
               }),
             );
           }
@@ -596,8 +719,8 @@ export function syncRestoreHistory(from: HistoryTree, to: HistoryTree) {
       for (const section of created.blocks) {
         existing.add(section.id);
         const original = restored?.blocks.find(
-            (block) => !block.editable && block.kind === section.kind,
-          );
+          (block) => !block.editable && block.kind === section.kind,
+        );
         if (original) idAliases.set(original.id, section.id);
       }
     }
@@ -619,10 +742,10 @@ export function syncRestoreHistory(from: HistoryTree, to: HistoryTree) {
       if (node.type === 'group' && node.isUnclassified) continue;
       if (node.type === 'block' && !node.block?.editable) continue;
       if (old.text === node.text) continue;
-      await write((expectedMapVersion) =>
+      await write((snapshot) =>
         experienceMapControllerUpdateBlockContent(serverId(node.id), {
           content: toContentPayload<UpdateBlockContentReqDTOContent>(node.text),
-          expectedMapVersion,
+          ...editVersions(snapshot, node.id),
         }),
       );
     }
@@ -650,9 +773,9 @@ export function syncRestoreHistory(from: HistoryTree, to: HistoryTree) {
       for (const node of removed) {
         if (node.type !== type || !existing.has(serverId(node.id))) continue;
         if (node.parentId && removedIds.has(serverId(node.parentId))) continue;
-        await write((expectedMapVersion) =>
+        await write((snapshot) =>
           experienceMapControllerDeleteBlock(serverId(node.id), {
-            expectedMapVersion,
+            ...editVersions(snapshot, node.id),
           }),
         );
       }

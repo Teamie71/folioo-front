@@ -1,8 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
+import type { SelectionRequiredEvent, SelectionResult } from '@/api/ai/models';
 import styles from '@/styles/experience-agent.module.css';
-import { AGENT_BUSY_MESSAGE } from '@/features/experience/list/model/agentStatusStore';
+import { normalizeAgentError } from '../api/experienceAgentError';
+import type { AgentMessageAttachment as StoredAttachment } from '../model/agentAttachments';
 import { AgentActionButton } from './agent/AgentActionButton';
 import { AgentErrorState } from './agent/AgentErrorState';
 import {
@@ -28,7 +30,8 @@ export type AgentChatMessage = {
   /** 기존 단일 첨부 호환 필드 */
   attachment?: { name: string; size?: number };
   /** v.3A 다중 파일 첨부 (`default` · `uploading` · `error`) */
-  attachments?: readonly AgentMessageAttachment[];
+  attachments?: readonly (AgentMessageAttachment &
+    Pick<StoredAttachment, 'attachmentId' | 'failed'>)[];
   /** 성공 응답에만 제공. 실제 복원이 성공한 뒤 resolve해야 한다. */
   onRevert?: () => Promise<void>;
   reverted?: boolean;
@@ -38,6 +41,7 @@ export type AgentChatMessage = {
   stopped?: boolean;
   /** 경험 선택 질문 카드 */
   selectionCard?: AgentSelectionCardData;
+  selectionResult?: SelectionResult;
   /** 선택 완료 후 `선택된 경험` 인라인 아코디언 */
   selectedExperiences?: AgentSelectedExperiencesData;
 };
@@ -48,8 +52,22 @@ export type AgentConversation = {
   workingText?: string;
   /** 작업 중 보조 문구 (`null`이면 숨김) */
   workingDescription?: string | null;
+  stopping?: boolean;
+  stopped?: { message?: string };
+  actionError?: { action: string; onDismiss: () => void };
+  activeSelection?: {
+    selection: SelectionRequiredEvent;
+    issue?: { message: string; candidateIds?: string[] };
+    onSubmit: (
+      selectionId: string,
+      candidateIds: readonly string[],
+    ) => Promise<void>;
+  };
   failure?: {
     nodeId: string;
+    code?: string;
+    message?: string;
+    retryable?: boolean;
     /** 실패한 노드를 전달받아 재실행하고 대화 상태를 갱신한다. */
     onRetry?: (nodeId: string) => Promise<void>;
   };
@@ -60,28 +78,46 @@ export type AgentConversation = {
   };
 };
 
+function getSelectionDescription({
+  selection,
+  issue,
+}: NonNullable<AgentConversation['activeSelection']>) {
+  const relatedIds = new Set(issue?.candidateIds);
+  const summaries = selection.candidates
+    .filter(({ candidate_id }) => relatedIds.has(candidate_id))
+    .map(({ summary }) => summary)
+    .join(', ');
+
+  return (
+    [issue?.message, summaries, ...(selection.notices ?? [])]
+      .filter(Boolean)
+      .join(' ') || undefined
+  );
+}
+
 function AgentFailure({
   failure,
-  onRetryBlocked,
+  onActionError,
 }: {
   failure: NonNullable<AgentConversation['failure']>;
-  onRetryBlocked?: (message: string) => void;
+  onActionError?: (action: string, cause?: unknown) => void;
 }) {
   const [pending, setPending] = useState(false);
-  const [retryFailed, setRetryFailed] = useState(false);
+  const [retryError, setRetryError] = useState<string>();
   const inFlight = useRef(false);
 
   const retry = async () => {
     if (!failure.onRetry || inFlight.current) return;
     inFlight.current = true;
     setPending(true);
-    setRetryFailed(false);
+    setRetryError(undefined);
     try {
       await failure.onRetry(failure.nodeId);
     } catch (cause) {
-      if (cause instanceof Error && cause.message === AGENT_BUSY_MESSAGE)
-        onRetryBlocked?.(AGENT_BUSY_MESSAGE);
-      else setRetryFailed(true);
+      if (cause instanceof DOMException && cause.name === 'AbortError') return;
+      const { serverMessage } = normalizeAgentError(cause).info;
+      if (serverMessage) setRetryError(serverMessage);
+      else onActionError?.('재시도');
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -90,23 +126,28 @@ function AgentFailure({
 
   return (
     <div className={styles.failure}>
-      <p className={styles.assistantMessage}>
-        앗, 작업 중 오류가 발생했어요.
-        <br />
-        아래 버튼을 눌러 다시 시도해 주세요.
+      <p role='alert' className={styles.assistantMessage}>
+        {failure.message ?? '앗, 작업 중 오류가 발생했어요.'}
+        {!failure.message && failure.onRetry && (
+          <>
+            <br />
+            아래 버튼을 눌러 다시 시도해 주세요.
+          </>
+        )}
       </p>
-      <AgentActionButton
-        disabled={!failure.onRetry}
-        loading={pending}
-        onClick={() => {
-          void retry();
-        }}
-      >
-        다시 시도하기
-      </AgentActionButton>
-      {retryFailed && (
+      {failure.onRetry && (
+        <AgentActionButton
+          loading={pending}
+          onClick={() => {
+            void retry();
+          }}
+        >
+          다시 시도하기
+        </AgentActionButton>
+      )}
+      {retryError && (
         <p role='alert' className={styles.revertError}>
-          다시 시도하지 못했어요. 잠시 후 다시 시도해 주세요.
+          {retryError}
         </p>
       )}
     </div>
@@ -118,19 +159,39 @@ export function ExperienceAgentConversation({
   isWorking = false,
   workingText = '입력 내용을 확인하고 있어요.',
   workingDescription = DEFAULT_WORKING_DESCRIPTION,
+  stopping,
+  stopped,
+  activeSelection,
   failure,
   loadError,
-  onRetryBlocked,
-}: AgentConversation & { onRetryBlocked?: (message: string) => void }) {
+  onActionError,
+  onReattach,
+}: AgentConversation & {
+  onActionError?: (action: string, cause?: unknown) => void;
+  onReattach?: (file: StoredAttachment) => void;
+}) {
   if (loadError) {
     return (
       <AgentErrorState
         message={loadError.message}
+        retryLabel='다시 시도'
         onRetry={loadError.onRetry}
         className='min-h-[240px]'
       />
     );
   }
+
+  const handleRevert = async (revert: () => Promise<void>) => {
+    try {
+      await revert();
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+        onActionError?.('되돌리기');
+      }
+      // 응답 턴이 실패를 성공으로 표시하지 않도록 거부 상태를 유지한다.
+      throw cause;
+    }
+  };
 
   return (
     <div className={styles.conversation}>
@@ -140,48 +201,123 @@ export function ExperienceAgentConversation({
         aria-relevant='additions text'
         className={styles.messages}
       >
-        {messages.map((message, index) => {
+        {messages.map((message) => {
           if (message.role === 'user') {
             const attachments: readonly AgentMessageAttachment[] | undefined =
-              message.attachments ??
-              (message.attachment ? [message.attachment] : undefined);
+              message.attachments?.map((file) => {
+                if (!file.failed) return file;
+                const { attachmentId, name, size } = file;
+                return {
+                  ...file,
+                  status: 'error' as const,
+                  onRetry:
+                    attachmentId && onReattach
+                      ? () =>
+                          onReattach({
+                            attachmentId,
+                            name,
+                            size: typeof size === 'number' ? size : undefined,
+                          })
+                      : undefined,
+                };
+              }) ?? (message.attachment ? [message.attachment] : undefined);
+            const result = message.selectionResult;
+            const selectedIds = new Set(result?.selected_candidate_ids);
             return (
-              <AgentUserMessage
-                key={message.id}
-                content={message.content}
-                attachments={attachments}
-                source={message.source}
-              />
+              <Fragment key={message.id}>
+                <AgentUserMessage
+                  content={message.content}
+                  attachments={attachments}
+                  source={message.source}
+                />
+                {result && (
+                  <AgentResponseTurn
+                    selectedExperiences={{
+                      items: result.candidates.map(
+                        ({ candidate_id, summary }) => ({
+                          id: candidate_id,
+                          label: summary,
+                          selected: selectedIds.has(candidate_id),
+                        }),
+                      ),
+                      timedOut: result.auto_selected,
+                    }}
+                  />
+                )}
+              </Fragment>
             );
           }
 
+          const { onRevert } = message;
           return (
             <AgentResponseTurn
               key={message.id}
               content={message.content}
-              onRevert={message.onRevert}
+              onRevert={onRevert && (() => handleRevert(onRevert))}
               reverted={message.reverted}
               reverting={message.reverting}
               stopped={message.stopped}
               selectionCard={message.selectionCard}
               selectedExperiences={message.selectedExperiences}
-              canRevert={
-                !isWorking && !failure && index === messages.length - 1
-              }
+              canRevert={!isWorking && !failure && Boolean(onRevert)}
             />
           );
         })}
+        {activeSelection && (
+          <div
+            className='flex flex-col gap-[12px]'
+            key={`${activeSelection.selection.request_id}:${activeSelection.selection.selection_id}`}
+          >
+            <AgentWorkingIndicator text={workingText} description={null} />
+            <AgentResponseTurn
+              selectionCard={{
+                title: `여러 개의 경험을 찾았어요.\n어떤 경험을 ${activeSelection.selection.activity_name}에 정리할까요?`,
+                description: getSelectionDescription(activeSelection),
+                options: activeSelection.selection.candidates.map(
+                  ({ candidate_id, summary }) => ({
+                    id: candidate_id,
+                    label: summary,
+                  }),
+                ),
+                disabled: stopping,
+                onSubmit: async (ids) => {
+                  try {
+                    await activeSelection.onSubmit(
+                      activeSelection.selection.selection_id,
+                      ids,
+                    );
+                  } catch (cause) {
+                    if (
+                      cause instanceof DOMException &&
+                      cause.name === 'AbortError'
+                    )
+                      return;
+                    onActionError?.('전송', cause);
+                  }
+                },
+              }}
+            />
+          </div>
+        )}
+        {stopped && (
+          <div role='status'>
+            <AgentResponseTurn
+              content={stopped.message}
+              stopped={!stopped.message}
+            />
+          </div>
+        )}
       </div>
 
       {!isWorking && failure && (
         <AgentFailure
           key={failure.nodeId}
           failure={failure}
-          onRetryBlocked={onRetryBlocked}
+          onActionError={onActionError}
         />
       )}
 
-      {isWorking && (
+      {isWorking && !activeSelection && (
         <AgentWorkingIndicator
           variant='active'
           text={workingText}

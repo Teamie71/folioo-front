@@ -5,10 +5,7 @@
  * API document of Folioo Development
  * OpenAPI spec version: 1.0.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -21,7 +18,7 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
@@ -31,324 +28,605 @@ import type {
   ExperienceMapInternalControllerGetCommitStatus200,
   ExperienceMapInternalControllerGetTemplates200,
   ExperienceMapInternalControllerMarkRequestFailed200,
-  MarkRequestFailedReqDTO
+  MarkRequestFailedReqDTO,
 } from '../../models';
 
 import { customInstance } from '../../../lib/axios';
 
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 /**
  * AI 서버가 기동 시 1회 조회 후 1시간 TTL로 캐시한다. unknown_slot_id(422) 응답을 받으면 즉시 재조회한다. 문구가 바뀌면 version이 갱신된다.
  * @summary 블록 템플릿 카탈로그 조회 (AI 서버용)
  */
 export const experienceMapInternalControllerGetTemplates = (
-    
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapInternalControllerGetTemplates200>(
-      {url: `/api/v1/experience-map/templates`, method: 'GET', signal
-    },
-      options);
-    }
-  
-
-
+  return customInstance<ExperienceMapInternalControllerGetTemplates200>(
+    { url: `/api/v1/experience-map/templates`, method: 'GET', signal },
+    options,
+  );
+};
 
 export const getExperienceMapInternalControllerGetTemplatesQueryKey = () => {
-    return [
-    `/api/v1/experience-map/templates`
-    ] as const;
-    }
+  return [`/api/v1/experience-map/templates`] as const;
+};
 
-    
-export const getExperienceMapInternalControllerGetTemplatesQueryOptions = <TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError = CommonResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
+export const getExperienceMapInternalControllerGetTemplatesQueryOptions = <
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetTemplates>
+  >,
+  TError = CommonResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey =
+    queryOptions?.queryKey ??
+    getExperienceMapInternalControllerGetTemplatesQueryKey();
 
-  const queryKey =  queryOptions?.queryKey ?? getExperienceMapInternalControllerGetTemplatesQueryKey();
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>
+  > = ({ signal }) =>
+    experienceMapInternalControllerGetTemplates(requestOptions, signal);
 
-  
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>> = ({ signal }) => experienceMapInternalControllerGetTemplates(requestOptions, signal);
+export type ExperienceMapInternalControllerGetTemplatesQueryResult =
+  NonNullable<
+    Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>
+  >;
+export type ExperienceMapInternalControllerGetTemplatesQueryError =
+  CommonResponse;
 
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ExperienceMapInternalControllerGetTemplatesQueryResult = NonNullable<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>>
-export type ExperienceMapInternalControllerGetTemplatesQueryError = CommonResponse
-
-
-export function useExperienceMapInternalControllerGetTemplates<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError = CommonResponse>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError, TData>> & Pick<
+export function useExperienceMapInternalControllerGetTemplates<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetTemplates>
+  >,
+  TError = CommonResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetTemplates>
+          >,
           TError,
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapInternalControllerGetTemplates<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError, TData>> & Pick<
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetTemplates>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapInternalControllerGetTemplates<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetTemplates>
+  >,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetTemplates>
+          >,
           TError,
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapInternalControllerGetTemplates<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetTemplates>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapInternalControllerGetTemplates<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetTemplates>
+  >,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary 블록 템플릿 카탈로그 조회 (AI 서버용)
  */
 
-export function useExperienceMapInternalControllerGetTemplates<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useExperienceMapInternalControllerGetTemplates<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetTemplates>
+  >,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapInternalControllerGetTemplates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getExperienceMapInternalControllerGetTemplatesQueryOptions(options);
 
-  const queryOptions = getExperienceMapInternalControllerGetTemplatesQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
-
-
-
 /**
- * 경험 맵 쓰기는 이 API 하나로 모인다. (user_id, request_id) 기준으로 멱등하며, 이미 커밋된 요청은 재실행하지 않고 저장된 결과를 그대로 반환한다. base_map_version이 현재 값과 다르면 409(map_version_conflict)로 거부한다.
+ * 경험 맵 쓰기는 이 API 하나로 모인다. (user_id, request_id) 기준으로 멱등하며, 이미 커밋된 요청은 재실행하지 않고 저장된 결과를 그대로 반환한다. 작업은 한 활동 안에서만 할 수 있다.
+
+- activity_id·base_activity_version을 보내면 활동 버전만 비교한다(다르면 409 EXPERIENCE_MAP4093). 다른 활동의 변경으로 맵 버전만 달라졌으면 저장한다.
+- 두 필드가 없는 예전 형식은 base_map_version이 현재 값과 다르면 409(EXPERIENCE_MAP4091).
+- 성공하면 맵 버전과 활동 버전을 각각 1 올린다.
+- 작업: add(사용자 카테고리 포함), update(활동명·사용자 카테고리·내용), delete(3~5단계 CONTENT), move(같은 활동 안 3~5단계 CONTENT). 활동명 변경·이동은 explicit_request 필수, 삭제는 새 형식에서 필수. 기본 카테고리는 이름 변경·삭제·이동 불가.
+- 실패 시 error.details에 item_id(요청 전체 문제는 null)·code·reason·required_condition·recovery(repair/refresh/ask_user/stop)를 담는다.
+- 활동이 삭제된 요청(details.code=ACTIVITY_DELETED)과 사용자가 중지한 요청(REQUEST_CANCELLED)은 버전 검사 전에 410(EXPERIENCE_MAP4101)·recovery=stop으로 거절한다.
  * @summary 경험 맵 커밋 (AI 서버용)
  */
 export const experienceMapInternalControllerCommit = (
-    commitReqDTO: CommitReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  commitReqDTO: CommitReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapInternalControllerCommit200>(
-      {url: `/api/v1/experience-map/commit`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: commitReqDTO, signal
+  return customInstance<ExperienceMapInternalControllerCommit200>(
+    {
+      url: `/api/v1/experience-map/commit`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: commitReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExperienceMapInternalControllerCommitMutationOptions = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>,
+    TError,
+    { data: CommitReqDTO },
+    TContext
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>,
+  TError,
+  { data: CommitReqDTO },
+  TContext
+> => {
+  const mutationKey = ['experienceMapInternalControllerCommit'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-export const getExperienceMapInternalControllerCommitMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>, TError,{data: CommitReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>, TError,{data: CommitReqDTO}, TContext> => {
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>,
+    { data: CommitReqDTO }
+  > = (props) => {
+    const { data } = props ?? {};
 
-const mutationKey = ['experienceMapInternalControllerCommit'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+    return experienceMapInternalControllerCommit(data, requestOptions);
+  };
 
-      
+  return { mutationFn, ...mutationOptions };
+};
 
+export type ExperienceMapInternalControllerCommitMutationResult = NonNullable<
+  Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>
+>;
+export type ExperienceMapInternalControllerCommitMutationBody = CommitReqDTO;
+export type ExperienceMapInternalControllerCommitMutationError = CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>, {data: CommitReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  experienceMapInternalControllerCommit(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExperienceMapInternalControllerCommitMutationResult = NonNullable<Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>>
-    export type ExperienceMapInternalControllerCommitMutationBody = CommitReqDTO
-    export type ExperienceMapInternalControllerCommitMutationError = CommonResponse
-
-    /**
+/**
  * @summary 경험 맵 커밋 (AI 서버용)
  */
-export const useExperienceMapInternalControllerCommit = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>, TError,{data: CommitReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>,
-        TError,
-        {data: CommitReqDTO},
-        TContext
-      > => {
-      return useMutation(getExperienceMapInternalControllerCommitMutationOptions(options), queryClient);
-    }
-    /**
+export const useExperienceMapInternalControllerCommit = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>,
+      TError,
+      { data: CommitReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof experienceMapInternalControllerCommit>>,
+  TError,
+  { data: CommitReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExperienceMapInternalControllerCommitMutationOptions(options),
+    queryClient,
+  );
+};
+/**
  * AI 서버가 커밋 응답을 받기 전에 죽었을 때 실제로 커밋됐는지 확인한다. committed=false면 재커밋할 수 있다는 뜻이다.
  * @summary 커밋 결과 조회 (AI 서버 크래시 복구용)
  */
 export const experienceMapInternalControllerGetCommitStatus = (
-    requestId: string,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  requestId: string,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapInternalControllerGetCommitStatus200>(
-      {url: `/api/v1/experience-map/commit/${requestId}`, method: 'GET', signal
+  return customInstance<ExperienceMapInternalControllerGetCommitStatus200>(
+    {
+      url: `/api/v1/experience-map/commit/${requestId}`,
+      method: 'GET',
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
-
-
-export const getExperienceMapInternalControllerGetCommitStatusQueryKey = (requestId: string,) => {
-    return [
-    `/api/v1/experience-map/commit/${requestId}`
-    ] as const;
-    }
-
-    
-export const getExperienceMapInternalControllerGetCommitStatusQueryOptions = <TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError = CommonResponse>(requestId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getExperienceMapInternalControllerGetCommitStatusQueryKey = (
+  requestId: string,
 ) => {
+  return [`/api/v1/experience-map/commit/${requestId}`] as const;
+};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+export const getExperienceMapInternalControllerGetCommitStatusQueryOptions = <
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+  >,
+  TError = CommonResponse,
+>(
+  requestId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getExperienceMapInternalControllerGetCommitStatusQueryKey(requestId);
+  const queryKey =
+    queryOptions?.queryKey ??
+    getExperienceMapInternalControllerGetCommitStatusQueryKey(requestId);
 
-  
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>
+  > = ({ signal }) =>
+    experienceMapInternalControllerGetCommitStatus(
+      requestId,
+      requestOptions,
+      signal,
+    );
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>> = ({ signal }) => experienceMapInternalControllerGetCommitStatus(requestId, requestOptions, signal);
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!requestId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-      
+export type ExperienceMapInternalControllerGetCommitStatusQueryResult =
+  NonNullable<
+    Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>
+  >;
+export type ExperienceMapInternalControllerGetCommitStatusQueryError =
+  CommonResponse;
 
-      
-
-   return  { queryKey, queryFn, enabled: !!(requestId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ExperienceMapInternalControllerGetCommitStatusQueryResult = NonNullable<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>>
-export type ExperienceMapInternalControllerGetCommitStatusQueryError = CommonResponse
-
-
-export function useExperienceMapInternalControllerGetCommitStatus<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError = CommonResponse>(
- requestId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError, TData>> & Pick<
+export function useExperienceMapInternalControllerGetCommitStatus<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+  >,
+  TError = CommonResponse,
+>(
+  requestId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>,
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+          >,
           TError,
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapInternalControllerGetCommitStatus<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError = CommonResponse>(
- requestId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError, TData>> & Pick<
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapInternalControllerGetCommitStatus<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+  >,
+  TError = CommonResponse,
+>(
+  requestId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>,
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+          >,
           TError,
-          Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapInternalControllerGetCommitStatus<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError = CommonResponse>(
- requestId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<
+            ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapInternalControllerGetCommitStatus<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+  >,
+  TError = CommonResponse,
+>(
+  requestId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary 커밋 결과 조회 (AI 서버 크래시 복구용)
  */
 
-export function useExperienceMapInternalControllerGetCommitStatus<TData = Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError = CommonResponse>(
- requestId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapInternalControllerGetCommitStatus>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useExperienceMapInternalControllerGetCommitStatus<
+  TData = Awaited<
+    ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+  >,
+  TError = CommonResponse,
+>(
+  requestId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapInternalControllerGetCommitStatus>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getExperienceMapInternalControllerGetCommitStatusQueryOptions(
+      requestId,
+      options,
+    );
 
-  const queryOptions = getExperienceMapInternalControllerGetCommitStatusQueryOptions(requestId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
-
-
-
 
 /**
  * 턴이 실패로 끝나면 호출한다. 해당 request_id는 사용 횟수에서 빠지고, 같은 request_id로 재시도하면 다시 차감된다. 멱등하며 없는 request_id는 무시한다.
  * @summary 실패한 턴을 일일 사용 횟수에서 제외 (AI 서버용)
  */
 export const experienceMapInternalControllerMarkRequestFailed = (
-    markRequestFailedReqDTO: MarkRequestFailedReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  markRequestFailedReqDTO: MarkRequestFailedReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapInternalControllerMarkRequestFailed200>(
-      {url: `/api/v1/experience-map/usage/failed`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: markRequestFailedReqDTO, signal
+  return customInstance<ExperienceMapInternalControllerMarkRequestFailed200>(
+    {
+      url: `/api/v1/experience-map/usage/failed`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: markRequestFailedReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExperienceMapInternalControllerMarkRequestFailedMutationOptions =
+  <TError = CommonResponse, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>
+      >,
+      TError,
+      { data: MarkRequestFailedReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>
+    >,
+    TError,
+    { data: MarkRequestFailedReqDTO },
+    TContext
+  > => {
+    const mutationKey = ['experienceMapInternalControllerMarkRequestFailed'];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        'mutationKey' in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
 
-export const getExperienceMapInternalControllerMarkRequestFailedMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>, TError,{data: MarkRequestFailedReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>, TError,{data: MarkRequestFailedReqDTO}, TContext> => {
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>
+      >,
+      { data: MarkRequestFailedReqDTO }
+    > = (props) => {
+      const { data } = props ?? {};
 
-const mutationKey = ['experienceMapInternalControllerMarkRequestFailed'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+      return experienceMapInternalControllerMarkRequestFailed(
+        data,
+        requestOptions,
+      );
+    };
 
-      
+    return { mutationFn, ...mutationOptions };
+  };
 
+export type ExperienceMapInternalControllerMarkRequestFailedMutationResult =
+  NonNullable<
+    Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>
+  >;
+export type ExperienceMapInternalControllerMarkRequestFailedMutationBody =
+  MarkRequestFailedReqDTO;
+export type ExperienceMapInternalControllerMarkRequestFailedMutationError =
+  CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>, {data: MarkRequestFailedReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  experienceMapInternalControllerMarkRequestFailed(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExperienceMapInternalControllerMarkRequestFailedMutationResult = NonNullable<Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>>
-    export type ExperienceMapInternalControllerMarkRequestFailedMutationBody = MarkRequestFailedReqDTO
-    export type ExperienceMapInternalControllerMarkRequestFailedMutationError = CommonResponse
-
-    /**
+/**
  * @summary 실패한 턴을 일일 사용 횟수에서 제외 (AI 서버용)
  */
-export const useExperienceMapInternalControllerMarkRequestFailed = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>, TError,{data: MarkRequestFailedReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>,
-        TError,
-        {data: MarkRequestFailedReqDTO},
-        TContext
-      > => {
-      return useMutation(getExperienceMapInternalControllerMarkRequestFailedMutationOptions(options), queryClient);
-    }
-    
+export const useExperienceMapInternalControllerMarkRequestFailed = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>
+      >,
+      TError,
+      { data: MarkRequestFailedReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof experienceMapInternalControllerMarkRequestFailed>>,
+  TError,
+  { data: MarkRequestFailedReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExperienceMapInternalControllerMarkRequestFailedMutationOptions(options),
+    queryClient,
+  );
+};

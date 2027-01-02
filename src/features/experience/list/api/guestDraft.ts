@@ -5,6 +5,7 @@ const DRAFT_KEY = 'experience_map_guest_draft';
 export type GuestDraft = {
   groups: Group[];
   experiences: Experience[];
+  agent?: { activityId: string; text: string; fileKey?: string };
 };
 
 /**
@@ -16,8 +17,10 @@ export type GuestDraft = {
 export function saveGuestDraft(draft: GuestDraft) {
   try {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    return true;
   } catch {
     // 저장 공간이 없으면 포기한다. 이탈 방지 모달에서 이미 안내했다.
+    return false;
   }
 }
 

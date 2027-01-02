@@ -7,5 +7,7 @@
  */
 
 export interface RevertReqDTO {
+  /** 되돌릴 활동. 맵 조회의 experienceMeta.revertibleRequestId가 있는 활동이다. */
+  activity_id?: string;
   request_id: string;
 }

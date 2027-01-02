@@ -11,5 +11,11 @@ export interface CommitResDTO {
   request_id: string;
   previous_version: number;
   map_version: number;
+  /** 변경한 활동 ID. FO-234 배포 전에 저장된 응답에는 없다. */
+  activity_id?: string;
+  /** 변경 전 활동 버전. FO-234 배포 전에 저장된 응답에는 없다. */
+  previous_activity_version?: number;
+  /** 변경 후 활동 버전. FO-234 배포 전에 저장된 응답에는 없다. */
+  activity_version?: number;
   applied: CommitAppliedItemResDTO[];
 }

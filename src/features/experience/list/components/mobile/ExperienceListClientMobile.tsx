@@ -2,6 +2,7 @@
 
 import { ExperienceSaveNotice } from '@/features/experience/list/components/ExperienceSaveNotice';
 import { useCallback, useEffect, useState } from 'react';
+import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import { MobileExperienceListGroup } from '@/features/experience/list/components/mobile/MobileExperienceListGroup';
 import { MobileExperienceListModals } from '@/features/experience/list/components/mobile/MobileExperienceListModals';
@@ -20,7 +21,7 @@ import {
 
 export default function ExperienceListClientMobile() {
   // GET /experience-map 으로 그룹·활동·블록 트리를 채운다. (비로그인은 기본 제공 데이터)
-  const { isGuest, isLoading } = useExperienceMap();
+  const { isGuest, isLoading, listLoadError } = useExperienceMap();
   const guest = useGuestExperienceMode(isGuest);
 
   const groups = useExperienceListStore((s) => s.groups);
@@ -44,9 +45,10 @@ export default function ExperienceListClientMobile() {
     [selectExperience],
   );
 
-  useExperienceAgentDeepLink(isLoading, openDetail);
+  useExperienceAgentDeepLink(isLoading || !!listLoadError, openDetail);
 
   const closeDetail = useCallback(() => {
+    useAgentStatusStore.setState({ mobileChatId: null });
     setDetailExperienceId(null);
   }, []);
 

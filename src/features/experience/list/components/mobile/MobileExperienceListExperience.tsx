@@ -1,5 +1,13 @@
 'use client';
 
+import {
+  useAgentStatusStore,
+  blockActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
+import {
+  AgentStatusIndicator,
+  agentStatusLabel,
+} from '../AgentStatusIndicator';
 import { useCallback, useRef, useState } from 'react';
 import { cn } from '@/utils/utils';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
@@ -63,6 +71,8 @@ export function MobileExperienceListExperience({
   );
   const openModal = useExperienceListStore((s) => s.openModal);
 
+  const agentStatus = useAgentStatusStore((s) => s.byExperienceId[item.id]);
+  const locked = agentStatus?.kind === 'working';
   const isExpDragging = draggingId === item.id;
 
   const experienceMenu: MenuItem[] = [
@@ -80,7 +90,9 @@ export function MobileExperienceListExperience({
     {
       key: 'rename',
       label: '이름 변경',
-      onSelect: () => requestRenameEdit(setRequestRename),
+      onSelect: () => {
+        if (!blockActivityEdit(item.id)) requestRenameEdit(setRequestRename);
+      },
     },
     {
       key: 'delete',
@@ -141,11 +153,14 @@ export function MobileExperienceListExperience({
           rowDragProps.className,
         )}
       >
-        <div className='min-w-0 flex-1 text-left'>
+        <div
+          className='min-w-0 flex-1 text-left'
+          onDoubleClickCapture={() => blockActivityEdit(item.id)}
+        >
           <EditableLabel
             value={item.name}
             placeholder={EXPERIENCE_NAME_PLACEHOLDER}
-            editable
+            editable={!locked}
             maxLength={20}
             onCommit={(next) => renameExperience(item.id, next)}
             requestEdit={requestRename}
@@ -156,6 +171,15 @@ export function MobileExperienceListExperience({
           />
         </div>
 
+        {agentStatus && (
+          <span
+            role='status'
+            aria-label={agentStatusLabel(agentStatus.kind) ?? undefined}
+            className='inline-flex shrink-0'
+          >
+            <AgentStatusIndicator kind={agentStatus.kind} />
+          </span>
+        )}
         <div className={cn(mobileRowActionsCls, 'gap-[3px]')} data-no-row-drag>
           <button
             type='button'

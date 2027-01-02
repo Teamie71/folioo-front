@@ -5,10 +5,7 @@
  * API document of Folioo Development
  * OpenAPI spec version: 1.0.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -21,176 +18,298 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
   CommonResponse,
   FeedbackFormControllerGetLatestFeedbackForm200,
   FeedbackResponseControllerSubmitFeedbackResponse200,
-  SubmitFeedbackResponseReqDTO
+  SubmitFeedbackResponseReqDTO,
 } from '../../models';
 
 import { customInstance } from '../../../lib/axios';
 
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 /**
  * updated_at 기준 가장 최근 피드백 질문지(schema)를 반환합니다. 등록된 폼이 없으면 formId·eventId는 null이고 schema는 빈 배열입니다.
  * @summary 피드백 질문지 조회
  */
 export const feedbackFormControllerGetLatestFeedbackForm = (
-    
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<FeedbackFormControllerGetLatestFeedbackForm200>(
-      {url: `/feedbacks/feedback-form`, method: 'GET', signal
-    },
-      options);
-    }
-  
-
-
+  return customInstance<FeedbackFormControllerGetLatestFeedbackForm200>(
+    { url: `/feedbacks/feedback-form`, method: 'GET', signal },
+    options,
+  );
+};
 
 export const getFeedbackFormControllerGetLatestFeedbackFormQueryKey = () => {
-    return [
-    `/feedbacks/feedback-form`
-    ] as const;
-    }
+  return [`/feedbacks/feedback-form`] as const;
+};
 
-    
-export const getFeedbackFormControllerGetLatestFeedbackFormQueryOptions = <TData = Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
+export const getFeedbackFormControllerGetLatestFeedbackFormQueryOptions = <
+  TData = Awaited<
+    ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+  >,
+  TError = unknown,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey =
+    queryOptions?.queryKey ??
+    getFeedbackFormControllerGetLatestFeedbackFormQueryKey();
 
-  const queryKey =  queryOptions?.queryKey ?? getFeedbackFormControllerGetLatestFeedbackFormQueryKey();
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>
+  > = ({ signal }) =>
+    feedbackFormControllerGetLatestFeedbackForm(requestOptions, signal);
 
-  
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>> = ({ signal }) => feedbackFormControllerGetLatestFeedbackForm(requestOptions, signal);
+export type FeedbackFormControllerGetLatestFeedbackFormQueryResult =
+  NonNullable<
+    Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>
+  >;
+export type FeedbackFormControllerGetLatestFeedbackFormQueryError = unknown;
 
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type FeedbackFormControllerGetLatestFeedbackFormQueryResult = NonNullable<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>>
-export type FeedbackFormControllerGetLatestFeedbackFormQueryError = unknown
-
-
-export function useFeedbackFormControllerGetLatestFeedbackForm<TData = Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError = unknown>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError, TData>> & Pick<
+export function useFeedbackFormControllerGetLatestFeedbackForm<
+  TData = Awaited<
+    ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+  >,
+  TError = unknown,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+          Awaited<
+            ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+          >,
           TError,
-          Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFeedbackFormControllerGetLatestFeedbackForm<TData = Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError, TData>> & Pick<
+          Awaited<
+            ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useFeedbackFormControllerGetLatestFeedbackForm<
+  TData = Awaited<
+    ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+  >,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+          Awaited<
+            ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+          >,
           TError,
-          Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFeedbackFormControllerGetLatestFeedbackForm<TData = Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<
+            ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useFeedbackFormControllerGetLatestFeedbackForm<
+  TData = Awaited<
+    ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+  >,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary 피드백 질문지 조회
  */
 
-export function useFeedbackFormControllerGetLatestFeedbackForm<TData = Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useFeedbackFormControllerGetLatestFeedbackForm<
+  TData = Awaited<
+    ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>
+  >,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof feedbackFormControllerGetLatestFeedbackForm>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getFeedbackFormControllerGetLatestFeedbackFormQueryOptions(options);
 
-  const queryOptions = getFeedbackFormControllerGetLatestFeedbackFormQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
-
-
-
 /**
- * 참여 행이 없으면 생성 후 제출합니다. 제출은 항상 허용됩니다. 이벤트에 지급할 보상이 있는 경우, 쿨다운 기간 내에 재제출하면 보상은 지급되지 않고 rewardGranted: false로 응답합니다.
+ * 활성 이벤트와 연결된 폼을 검증한 뒤 피드백을 저장합니다. 보상 지급은 종료되어 rewardGranted는 항상 false입니다.
  * @summary 피드백 제출
  */
 export const feedbackResponseControllerSubmitFeedbackResponse = (
-    submitFeedbackResponseReqDTO: SubmitFeedbackResponseReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  submitFeedbackResponseReqDTO: SubmitFeedbackResponseReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<FeedbackResponseControllerSubmitFeedbackResponse200>(
-      {url: `/feedbacks/feedback-responses`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: submitFeedbackResponseReqDTO, signal
+  return customInstance<FeedbackResponseControllerSubmitFeedbackResponse200>(
+    {
+      url: `/feedbacks/feedback-responses`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: submitFeedbackResponseReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getFeedbackResponseControllerSubmitFeedbackResponseMutationOptions =
+  <TError = CommonResponse, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>
+      >,
+      TError,
+      { data: SubmitFeedbackResponseReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>
+    >,
+    TError,
+    { data: SubmitFeedbackResponseReqDTO },
+    TContext
+  > => {
+    const mutationKey = ['feedbackResponseControllerSubmitFeedbackResponse'];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        'mutationKey' in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
 
-export const getFeedbackResponseControllerSubmitFeedbackResponseMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>, TError,{data: SubmitFeedbackResponseReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>, TError,{data: SubmitFeedbackResponseReqDTO}, TContext> => {
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>
+      >,
+      { data: SubmitFeedbackResponseReqDTO }
+    > = (props) => {
+      const { data } = props ?? {};
 
-const mutationKey = ['feedbackResponseControllerSubmitFeedbackResponse'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+      return feedbackResponseControllerSubmitFeedbackResponse(
+        data,
+        requestOptions,
+      );
+    };
 
-      
+    return { mutationFn, ...mutationOptions };
+  };
 
+export type FeedbackResponseControllerSubmitFeedbackResponseMutationResult =
+  NonNullable<
+    Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>
+  >;
+export type FeedbackResponseControllerSubmitFeedbackResponseMutationBody =
+  SubmitFeedbackResponseReqDTO;
+export type FeedbackResponseControllerSubmitFeedbackResponseMutationError =
+  CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>, {data: SubmitFeedbackResponseReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  feedbackResponseControllerSubmitFeedbackResponse(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type FeedbackResponseControllerSubmitFeedbackResponseMutationResult = NonNullable<Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>>
-    export type FeedbackResponseControllerSubmitFeedbackResponseMutationBody = SubmitFeedbackResponseReqDTO
-    export type FeedbackResponseControllerSubmitFeedbackResponseMutationError = CommonResponse
-
-    /**
+/**
  * @summary 피드백 제출
  */
-export const useFeedbackResponseControllerSubmitFeedbackResponse = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>, TError,{data: SubmitFeedbackResponseReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>,
-        TError,
-        {data: SubmitFeedbackResponseReqDTO},
-        TContext
-      > => {
-      return useMutation(getFeedbackResponseControllerSubmitFeedbackResponseMutationOptions(options), queryClient);
-    }
-    
+export const useFeedbackResponseControllerSubmitFeedbackResponse = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>
+      >,
+      TError,
+      { data: SubmitFeedbackResponseReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof feedbackResponseControllerSubmitFeedbackResponse>>,
+  TError,
+  { data: SubmitFeedbackResponseReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getFeedbackResponseControllerSubmitFeedbackResponseMutationOptions(options),
+    queryClient,
+  );
+};

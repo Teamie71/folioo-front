@@ -12,7 +12,7 @@ import { BackButton } from '@/components/BackButton';
 import { DeleteModalButton } from '@/components/DeleteModalButton';
 import { InlineEdit } from '@/components/InlineEdit';
 import { useExperienceStore } from '@/store/useExperienceStore';
-import { ContributionBar } from '@/features/experience/components/ContributionBar';
+// import { ContributionBar } from '@/features/experience/components/ContributionBar';
 import { ExperienceExportDropdown } from '@/features/experience/portfolio/components/ExperienceExportDropdown';
 import { ExperienceExportPptxDropdown } from '@/features/experience/portfolio/components/ExperienceExportPptxDropdown';
 import { OBTRedirectModal } from '@/components/OBT/OBTRedirectModal';
@@ -29,9 +29,9 @@ import {
   useExperienceControllerUpdateExperience,
 } from '@/api/endpoints/experience/experience';
 import {
-  getPortfolioControllerGetPortfolioQueryKey,
+  // getPortfolioControllerGetPortfolioQueryKey,
   usePortfolioControllerGetPortfolio,
-  usePortfolioControllerUpdatePortfolio,
+  // usePortfolioControllerUpdatePortfolio,
 } from '@/api/endpoints/portfolio/portfolio';
 import { getHopeJobLabel } from '@/constants/hopeJob';
 import { ExportIcon } from '@/components/icons/ExportIcon';
@@ -110,8 +110,9 @@ export default function ExperienceSettingsPortfolioPage() {
     router.replace(CANONICAL_WORKSPACE_HREF);
   }, [id, experienceId, experienceData, experience, router]);
 
-  const { mutateAsync: updatePortfolio } =
-    usePortfolioControllerUpdatePortfolio();
+  // 기여도 수정 API가 폐기되어 관련 훅과 저장 처리를 임시로 비활성화한다.
+  // const { mutateAsync: updatePortfolio } =
+  //   usePortfolioControllerUpdatePortfolio();
   const { mutateAsync: deleteExperience } =
     useExperienceControllerDeleteExperience();
 
@@ -180,6 +181,7 @@ export default function ExperienceSettingsPortfolioPage() {
     return () => clearTimeout(timer);
   }, [deleteBlockModalOpen]);
 
+  /*
   const handleContributionSave = (value: number) => {
     if (!portfolioId || !Number.isFinite(portfolioId)) return;
     updatePortfolio({
@@ -198,6 +200,7 @@ export default function ExperienceSettingsPortfolioPage() {
         // TODO: 토스트 등 에러 피드백
       });
   };
+  */
 
   return (
     <>
@@ -296,7 +299,7 @@ export default function ExperienceSettingsPortfolioPage() {
         {viewMode === 'text' ? (
           <TextPortfolioCard
             portfolio={portfolio}
-            handleContributionSave={handleContributionSave}
+            // handleContributionSave={handleContributionSave}
             hopeJobTag={hopeJobTag}
             exportContentRef={exportContentRef}
             isLoading={isLoading}

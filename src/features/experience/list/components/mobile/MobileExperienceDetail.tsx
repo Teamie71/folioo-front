@@ -1,6 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {
+  useAgentStatusStore,
+  useActivityLocked,
+  blockActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import { type MenuItem } from '@/features/experience/list/components/ExperienceListMenu';
 import { EditableLabel } from '@/features/experience/list/components/EditableLabel';
@@ -43,9 +48,12 @@ export function MobileExperienceDetail({ experienceId, onBack }: Props) {
     (s) => s.blockSelectionMode,
   );
 
-  const [agentOpen, setAgentOpen] = useState(false);
+  const agentOpen = useAgentStatusStore((s) => s.mobileChatId === experienceId);
+  const setAgentOpen = (open: boolean) =>
+    useAgentStatusStore.setState({ mobileChatId: open ? experienceId : null });
   const [view, setView] = useState<WorkspaceView>('list');
 
+  const locked = useActivityLocked(experienceId);
   const experience = experiences.find((e) => e.id === experienceId);
   const group = experience
     ? groups.find((g) => g.id === experience.groupId)
@@ -84,7 +92,9 @@ export function MobileExperienceDetail({ experienceId, onBack }: Props) {
           {
             key: 'selection-delete',
             label: '블록 선택 삭제',
-            onSelect: startBlockSelection,
+            onSelect: () => {
+              if (!blockActivityEdit(experienceId)) startBlockSelection();
+            },
           },
         ]
       : []),
@@ -107,13 +117,19 @@ export function MobileExperienceDetail({ experienceId, onBack }: Props) {
         menuAriaLabel='활동 메뉴'
       />
 
-      <div className='flex flex-col px-[16px] pt-[4px]'>
+      <div
+        className='flex flex-col px-[16px] pt-[4px]'
+        onDoubleClickCapture={(event) => {
+          if (event.target instanceof HTMLHeadingElement)
+            blockActivityEdit(experienceId);
+        }}
+      >
         <p className='typo-c1 text-gray6'>{group?.name ?? ''} &gt;</p>
         <EditableLabel
           as='h3'
           value={experience.name}
           placeholder={EXPERIENCE_NAME_PLACEHOLDER}
-          editable
+          editable={!locked}
           maxLength={20}
           onCommit={(next) => renameExperience(experience.id, next)}
           className='typo-b2-sb text-gray9'

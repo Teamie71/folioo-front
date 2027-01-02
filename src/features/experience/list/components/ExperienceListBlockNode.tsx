@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  useActivityLocked,
+  guardActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
 import { cn } from '@/utils/utils';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
 import {
@@ -75,6 +79,7 @@ export function ExperienceListBlockNode({
     onDropInsideOnly,
   } = useBlockNodeDnd({ block, level, index });
 
+  const locked = useActivityLocked(dnd.experienceId);
   const location = findBlockLocation(dnd.rootBlocks, block.id);
   const siblings = location
     ? location.parentId
@@ -236,6 +241,7 @@ export function ExperienceListBlockNode({
     },
   ];
 
+  const guardEdit = guardActivityEdit(dnd.experienceId);
   const dragKebab = (
     <DragMenuButton
       items={menu}
@@ -281,11 +287,20 @@ export function ExperienceListBlockNode({
         <div
           data-dnd-measure
           data-section-title-dnd
+          onClickCapture={(event) => {
+            if (
+              canEditSectionTitle &&
+              event.target instanceof HTMLHeadingElement
+            )
+              guardEdit(event);
+          }}
           className='relative -mx-[4px] rounded-[6px] px-[4px]'
           onDragOver={onDragOverRow}
           onDrop={onDropRow}
         >
           <div
+            onClickCapture={guardEdit}
+            onDragStartCapture={guardEdit}
             className={cn(
               'absolute top-1/2 left-[-20px] flex -translate-y-1/2',
               isDragging && '[&_button]:!bg-transparent [&_img]:opacity-0',
@@ -298,7 +313,7 @@ export function ExperienceListBlockNode({
               as='h3'
               value={block.text}
               placeholder={DEFAULT_BLOCK_PLACEHOLDER}
-              editable={canEditSectionTitle}
+              editable={!locked && canEditSectionTitle}
               editOn='click'
               maxLength={500}
               onCommit={(next) =>
@@ -342,6 +357,7 @@ export function ExperienceListBlockNode({
             className='relative'
             onDragOver={onDragOverInsideOnly}
             onDrop={onDropInsideOnly}
+            onClickCapture={guardEdit}
           >
             <DropIndicator
               visible={hint === 'inside'}
@@ -421,6 +437,8 @@ export function ExperienceListBlockNode({
               )}
             >
               <div
+                onClickCapture={guardEdit}
+                onDragStartCapture={guardEdit}
                 className={cn(
                   firstLineSlotCls,
                   'typo-text-field absolute top-0 left-[-14px] z-10 w-[20px]',
@@ -429,7 +447,10 @@ export function ExperienceListBlockNode({
               >
                 {dragKebab}
               </div>
-              <div className='typo-text-field relative flex w-full min-w-0 items-start'>
+              <div
+                onClickCapture={block.editable ? guardEdit : undefined}
+                className='typo-text-field relative flex w-full min-w-0 items-start'
+              >
                 <span className={cn(firstLineSlotCls, 'w-[24px]')} aria-hidden>
                   <span
                     className={cn(
@@ -440,7 +461,7 @@ export function ExperienceListBlockNode({
                 </span>
                 <EditableLabel
                   value={block.text}
-                  editable={block.editable}
+                  editable={!locked && block.editable}
                   maxLength={500}
                   editOn='click'
                   onCommit={(next) =>
@@ -471,9 +492,7 @@ export function ExperienceListBlockNode({
                         : undefined
                   }
                   onDeleteEmpty={
-                    block.children.length > 0
-                      ? undefined
-                      : deleteEmptyBlock
+                    block.children.length > 0 ? undefined : deleteEmptyBlock
                   }
                   requestEdit={dnd.editRequest?.id === block.id}
                   requestEditCaret={

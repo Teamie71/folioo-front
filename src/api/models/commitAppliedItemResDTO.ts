@@ -11,5 +11,6 @@ export interface CommitAppliedItemResDTO {
   item_id: string;
   action: CommitAppliedItemResDTOAction;
   block_id: string;
+  /** 새 형식 요청(activity_id·base_activity_version 포함): 그룹부터 대상 블록 자신까지의 경로. 추가·수정·이동은 변경 후, 삭제는 삭제 전 경로이고 이름 없는 단계(미분류 루트)는 뺀다. 예전 형식 요청: 활동부터 부모까지(예: 커머스 리뉴얼 > 문제해결). */
   path: string;
 }

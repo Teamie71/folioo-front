@@ -5,10 +5,7 @@
  * API document of Folioo Development
  * OpenAPI spec version: 1.0.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -21,7 +18,7 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
@@ -34,450 +31,724 @@ import type {
   ExperienceMapAiControllerRevert200,
   IssueReadTicketReqDTO,
   IssueTicketReqDTO,
-  RevertReqDTO
+  RevertReqDTO,
 } from '../../models';
 
 import { customInstance } from '../../../lib/axios';
 
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
-
-
 /**
- * 프론트가 AI 서버에 SSE로 직결하기 전에 신원을 발급받습니다. AI 에이전트 세션은 활동(EXPERIENCE 블록)마다 하나이며, 해당 활동의 세션이 없으면 AI 서버 POST /sessions를 호출해 생성합니다. request_id를 body로 전달하면 새로 만들지 않고 그대로 재사용합니다(재시도 턴 유지). 새 request_id면 일일 사용 한도(모든 에이전트 합산 40회)에서 1회 차감하고, 한도를 넘으면 429. 이미 차감된 request_id의 재시도는 다시 차감하지 않으며, 실패 처리된 request_id를 재시도하면 다시 차감한다.
+ * 프론트가 AI 서버에 SSE로 직결하기 전에 신원을 발급받습니다. AI 에이전트 세션은 활동(EXPERIENCE 블록)마다 하나이며, 해당 활동의 세션이 없으면 AI 서버 POST /sessions를 호출해 생성합니다. request_id를 body로 전달하면 새로 만들지 않고 그대로 재사용합니다(재시도 턴 유지). 새 request_id면 사용량을 1회 기록한다(일일 사용 제한 없음). 이미 기록된 request_id의 재시도는 다시 세지 않으며, 실패 처리된 request_id를 재시도하면 다시 기록한다. attachment_ids(턴당 최대 5개, READY 파일, 사용자가 첨부한 순서)를 주면 그 순서대로 요청에 연결하고 티켓의 aids에 담는다. 6개 이상이거나 중복이면 400. 연결과 사용량 기록은 함께 처리되어 연결에 실패하면 기록하지 않는다. 같은 request_id로 다른 첨부나 다른 순서를 보내면 409. ATTACHMENT_TICKET_ENABLED가 꺼져 있으면 첨부가 있는 요청은 503.
  * @summary AI 경험 정리 세션 티켓 발급
  */
 export const experienceMapAiControllerIssueTicket = (
-    issueTicketReqDTO: IssueTicketReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  issueTicketReqDTO: IssueTicketReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapAiControllerIssueTicket200>(
-      {url: `/api/v1/experience-map/ticket`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: issueTicketReqDTO, signal
+  return customInstance<ExperienceMapAiControllerIssueTicket200>(
+    {
+      url: `/api/v1/experience-map/ticket`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: issueTicketReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExperienceMapAiControllerIssueTicketMutationOptions = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>,
+    TError,
+    { data: IssueTicketReqDTO },
+    TContext
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>,
+  TError,
+  { data: IssueTicketReqDTO },
+  TContext
+> => {
+  const mutationKey = ['experienceMapAiControllerIssueTicket'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-export const getExperienceMapAiControllerIssueTicketMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>, TError,{data: IssueTicketReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>, TError,{data: IssueTicketReqDTO}, TContext> => {
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>,
+    { data: IssueTicketReqDTO }
+  > = (props) => {
+    const { data } = props ?? {};
 
-const mutationKey = ['experienceMapAiControllerIssueTicket'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+    return experienceMapAiControllerIssueTicket(data, requestOptions);
+  };
 
-      
+  return { mutationFn, ...mutationOptions };
+};
 
+export type ExperienceMapAiControllerIssueTicketMutationResult = NonNullable<
+  Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>
+>;
+export type ExperienceMapAiControllerIssueTicketMutationBody =
+  IssueTicketReqDTO;
+export type ExperienceMapAiControllerIssueTicketMutationError = CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>, {data: IssueTicketReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  experienceMapAiControllerIssueTicket(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExperienceMapAiControllerIssueTicketMutationResult = NonNullable<Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>>
-    export type ExperienceMapAiControllerIssueTicketMutationBody = IssueTicketReqDTO
-    export type ExperienceMapAiControllerIssueTicketMutationError = CommonResponse
-
-    /**
+/**
  * @summary AI 경험 정리 세션 티켓 발급
  */
-export const useExperienceMapAiControllerIssueTicket = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>, TError,{data: IssueTicketReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>,
-        TError,
-        {data: IssueTicketReqDTO},
-        TContext
-      > => {
-      return useMutation(getExperienceMapAiControllerIssueTicketMutationOptions(options), queryClient);
-    }
-    /**
+export const useExperienceMapAiControllerIssueTicket = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>,
+      TError,
+      { data: IssueTicketReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof experienceMapAiControllerIssueTicket>>,
+  TError,
+  { data: IssueTicketReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExperienceMapAiControllerIssueTicketMutationOptions(options),
+    queryClient,
+  );
+};
+/**
  * 프론트가 AI 서버에서 대화 내역을 조회할 때 쓰는 티켓을 발급합니다. 일일 사용 한도를 차감하지 않으며, scope=read라 AI 서버는 이 티켓으로 턴을 실행하지 않습니다. 해당 활동의 세션이 없으면 AI 서버 POST /sessions를 호출해 생성합니다.
  * @summary AI 경험 정리 대화 내역 조회용 티켓 발급
  */
 export const experienceMapAiControllerIssueReadTicket = (
-    issueReadTicketReqDTO: IssueReadTicketReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  issueReadTicketReqDTO: IssueReadTicketReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapAiControllerIssueReadTicket200>(
-      {url: `/api/v1/experience-map/ticket/read`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: issueReadTicketReqDTO, signal
+  return customInstance<ExperienceMapAiControllerIssueReadTicket200>(
+    {
+      url: `/api/v1/experience-map/ticket/read`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: issueReadTicketReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExperienceMapAiControllerIssueReadTicketMutationOptions = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>,
+    TError,
+    { data: IssueReadTicketReqDTO },
+    TContext
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>,
+  TError,
+  { data: IssueReadTicketReqDTO },
+  TContext
+> => {
+  const mutationKey = ['experienceMapAiControllerIssueReadTicket'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-export const getExperienceMapAiControllerIssueReadTicketMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>, TError,{data: IssueReadTicketReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>, TError,{data: IssueReadTicketReqDTO}, TContext> => {
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>,
+    { data: IssueReadTicketReqDTO }
+  > = (props) => {
+    const { data } = props ?? {};
 
-const mutationKey = ['experienceMapAiControllerIssueReadTicket'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+    return experienceMapAiControllerIssueReadTicket(data, requestOptions);
+  };
 
-      
+  return { mutationFn, ...mutationOptions };
+};
 
+export type ExperienceMapAiControllerIssueReadTicketMutationResult =
+  NonNullable<
+    Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>
+  >;
+export type ExperienceMapAiControllerIssueReadTicketMutationBody =
+  IssueReadTicketReqDTO;
+export type ExperienceMapAiControllerIssueReadTicketMutationError =
+  CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>, {data: IssueReadTicketReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  experienceMapAiControllerIssueReadTicket(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExperienceMapAiControllerIssueReadTicketMutationResult = NonNullable<Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>>
-    export type ExperienceMapAiControllerIssueReadTicketMutationBody = IssueReadTicketReqDTO
-    export type ExperienceMapAiControllerIssueReadTicketMutationError = CommonResponse
-
-    /**
+/**
  * @summary AI 경험 정리 대화 내역 조회용 티켓 발급
  */
-export const useExperienceMapAiControllerIssueReadTicket = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>, TError,{data: IssueReadTicketReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>,
-        TError,
-        {data: IssueReadTicketReqDTO},
-        TContext
-      > => {
-      return useMutation(getExperienceMapAiControllerIssueReadTicketMutationOptions(options), queryClient);
-    }
-    /**
- * 되돌리기도 하나의 변경이라 map_version은 증가한다. 맵 내용만 이전 시점과 같아진다. 최신 AI 커밋이 아니거나 생성 후 24시간이 지나면 되돌릴 수 없다(410). AI 커밋 뒤 다른 변경으로 버전이 달라졌으면 409.
- * @summary AI 커밋 되돌리기
+export const useExperienceMapAiControllerIssueReadTicket = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>,
+      TError,
+      { data: IssueReadTicketReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof experienceMapAiControllerIssueReadTicket>>,
+  TError,
+  { data: IssueReadTicketReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExperienceMapAiControllerIssueReadTicketMutationOptions(options),
+    queryClient,
+  );
+};
+/**
+ * 활동의 마지막 AI 반영 1건을 되돌린다. 다른 활동은 그대로다. 되돌리기도 하나의 변경이라 맵 버전과 활동 버전이 각각 1 오른다. 그 활동의 최신 AI 반영이 아니거나, 24시간이 지났거나, 이후 사용자가 그 활동을 직접 고쳤으면 410. 그 활동의 버전이 AI 반영 직후와 다르면 409(EXPERIENCE_MAP4093). 다른 활동의 변경으로는 거절하지 않는다.
+ * @summary AI 커밋 되돌리기 (활동 단위)
  */
 export const experienceMapAiControllerRevert = (
-    revertReqDTO: RevertReqDTO,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  revertReqDTO: RevertReqDTO,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapAiControllerRevert200>(
-      {url: `/api/v1/experience-map/revert`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: revertReqDTO, signal
+  return customInstance<ExperienceMapAiControllerRevert200>(
+    {
+      url: `/api/v1/experience-map/revert`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: revertReqDTO,
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExperienceMapAiControllerRevertMutationOptions = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof experienceMapAiControllerRevert>>,
+    TError,
+    { data: RevertReqDTO },
+    TContext
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof experienceMapAiControllerRevert>>,
+  TError,
+  { data: RevertReqDTO },
+  TContext
+> => {
+  const mutationKey = ['experienceMapAiControllerRevert'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-export const getExperienceMapAiControllerRevertMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerRevert>>, TError,{data: RevertReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerRevert>>, TError,{data: RevertReqDTO}, TContext> => {
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof experienceMapAiControllerRevert>>,
+    { data: RevertReqDTO }
+  > = (props) => {
+    const { data } = props ?? {};
 
-const mutationKey = ['experienceMapAiControllerRevert'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+    return experienceMapAiControllerRevert(data, requestOptions);
+  };
 
-      
+  return { mutationFn, ...mutationOptions };
+};
 
+export type ExperienceMapAiControllerRevertMutationResult = NonNullable<
+  Awaited<ReturnType<typeof experienceMapAiControllerRevert>>
+>;
+export type ExperienceMapAiControllerRevertMutationBody = RevertReqDTO;
+export type ExperienceMapAiControllerRevertMutationError = CommonResponse;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof experienceMapAiControllerRevert>>, {data: RevertReqDTO}> = (props) => {
-          const {data} = props ?? {};
-
-          return  experienceMapAiControllerRevert(data,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExperienceMapAiControllerRevertMutationResult = NonNullable<Awaited<ReturnType<typeof experienceMapAiControllerRevert>>>
-    export type ExperienceMapAiControllerRevertMutationBody = RevertReqDTO
-    export type ExperienceMapAiControllerRevertMutationError = CommonResponse
-
-    /**
- * @summary AI 커밋 되돌리기
+/**
+ * @summary AI 커밋 되돌리기 (활동 단위)
  */
-export const useExperienceMapAiControllerRevert = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerRevert>>, TError,{data: RevertReqDTO}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof experienceMapAiControllerRevert>>,
-        TError,
-        {data: RevertReqDTO},
-        TContext
-      > => {
-      return useMutation(getExperienceMapAiControllerRevertMutationOptions(options), queryClient);
-    }
-    /**
- * 모든 에이전트 합산, KST 자정 기준으로 초기화된다. 실패한 턴은 사용 횟수에서 제외된다.
+export const useExperienceMapAiControllerRevert = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof experienceMapAiControllerRevert>>,
+      TError,
+      { data: RevertReqDTO },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof experienceMapAiControllerRevert>>,
+  TError,
+  { data: RevertReqDTO },
+  TContext
+> => {
+  return useMutation(
+    getExperienceMapAiControllerRevertMutationOptions(options),
+    queryClient,
+  );
+};
+/**
+ * 모든 에이전트 합산, KST 자정 기준으로 초기화된다. 실패한 턴은 사용 횟수에서 제외된다. 일일 사용 제한은 없으며 limit은 항상 null이다.
  * @summary AI 에이전트 일일 사용 횟수 조회
  */
 export const experienceMapAiControllerGetUsage = (
-    
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapAiControllerGetUsage200>(
-      {url: `/api/v1/experience-map/usage`, method: 'GET', signal
-    },
-      options);
-    }
-  
-
-
+  return customInstance<ExperienceMapAiControllerGetUsage200>(
+    { url: `/api/v1/experience-map/usage`, method: 'GET', signal },
+    options,
+  );
+};
 
 export const getExperienceMapAiControllerGetUsageQueryKey = () => {
-    return [
-    `/api/v1/experience-map/usage`
-    ] as const;
-    }
+  return [`/api/v1/experience-map/usage`] as const;
+};
 
-    
-export const getExperienceMapAiControllerGetUsageQueryOptions = <TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError = CommonResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
+export const getExperienceMapAiControllerGetUsageQueryOptions = <
+  TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+  TError = CommonResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey =
+    queryOptions?.queryKey ?? getExperienceMapAiControllerGetUsageQueryKey();
 
-  const queryKey =  queryOptions?.queryKey ?? getExperienceMapAiControllerGetUsageQueryKey();
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>
+  > = ({ signal }) => experienceMapAiControllerGetUsage(requestOptions, signal);
 
-  
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>> = ({ signal }) => experienceMapAiControllerGetUsage(requestOptions, signal);
+export type ExperienceMapAiControllerGetUsageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>
+>;
+export type ExperienceMapAiControllerGetUsageQueryError = CommonResponse;
 
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ExperienceMapAiControllerGetUsageQueryResult = NonNullable<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>>
-export type ExperienceMapAiControllerGetUsageQueryError = CommonResponse
-
-
-export function useExperienceMapAiControllerGetUsage<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError = CommonResponse>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError, TData>> & Pick<
+export function useExperienceMapAiControllerGetUsage<
+  TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+  TError = CommonResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
           TError,
           Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapAiControllerGetUsage<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError, TData>> & Pick<
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapAiControllerGetUsage<
+  TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
           TError,
           Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapAiControllerGetUsage<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapAiControllerGetUsage<
+  TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary AI 에이전트 일일 사용 횟수 조회
  */
 
-export function useExperienceMapAiControllerGetUsage<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useExperienceMapAiControllerGetUsage<
+  TData = Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof experienceMapAiControllerGetUsage>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getExperienceMapAiControllerGetUsageQueryOptions(options);
 
-  const queryOptions = getExperienceMapAiControllerGetUsageQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
-
-
-
 
 /**
  * 맵뷰의 활동 상태 아이콘(처리 중/완료/실패)용. 활동마다 가장 최근 요청 1건의 상태를 돌려준다. AI 요청이 한 번도 없는 활동은 목록에 없다. 처리 중인 활동이 있을 때만 주기적으로 다시 조회하면 된다.
  * @summary 활동별 AI 처리 상태 조회
  */
 export const experienceMapAiControllerGetActivityStatuses = (
-    
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapAiControllerGetActivityStatuses200>(
-      {url: `/api/v1/experience-map/activity-status`, method: 'GET', signal
-    },
-      options);
-    }
-  
-
-
+  return customInstance<ExperienceMapAiControllerGetActivityStatuses200>(
+    { url: `/api/v1/experience-map/activity-status`, method: 'GET', signal },
+    options,
+  );
+};
 
 export const getExperienceMapAiControllerGetActivityStatusesQueryKey = () => {
-    return [
-    `/api/v1/experience-map/activity-status`
-    ] as const;
-    }
+  return [`/api/v1/experience-map/activity-status`] as const;
+};
 
-    
-export const getExperienceMapAiControllerGetActivityStatusesQueryOptions = <TData = Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError = CommonResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
+export const getExperienceMapAiControllerGetActivityStatusesQueryOptions = <
+  TData = Awaited<
+    ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+  >,
+  TError = CommonResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey =
+    queryOptions?.queryKey ??
+    getExperienceMapAiControllerGetActivityStatusesQueryKey();
 
-  const queryKey =  queryOptions?.queryKey ?? getExperienceMapAiControllerGetActivityStatusesQueryKey();
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>
+  > = ({ signal }) =>
+    experienceMapAiControllerGetActivityStatuses(requestOptions, signal);
 
-  
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>> = ({ signal }) => experienceMapAiControllerGetActivityStatuses(requestOptions, signal);
+export type ExperienceMapAiControllerGetActivityStatusesQueryResult =
+  NonNullable<
+    Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>
+  >;
+export type ExperienceMapAiControllerGetActivityStatusesQueryError =
+  CommonResponse;
 
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ExperienceMapAiControllerGetActivityStatusesQueryResult = NonNullable<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>>
-export type ExperienceMapAiControllerGetActivityStatusesQueryError = CommonResponse
-
-
-export function useExperienceMapAiControllerGetActivityStatuses<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError = CommonResponse>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError, TData>> & Pick<
+export function useExperienceMapAiControllerGetActivityStatuses<
+  TData = Awaited<
+    ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+  >,
+  TError = CommonResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>,
+          Awaited<
+            ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+          >,
           TError,
-          Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapAiControllerGetActivityStatuses<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError, TData>> & Pick<
+          Awaited<
+            ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapAiControllerGetActivityStatuses<
+  TData = Awaited<
+    ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+  >,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>,
+          Awaited<
+            ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+          >,
           TError,
-          Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExperienceMapAiControllerGetActivityStatuses<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<
+            ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+          >
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExperienceMapAiControllerGetActivityStatuses<
+  TData = Awaited<
+    ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+  >,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
 /**
  * @summary 활동별 AI 처리 상태 조회
  */
 
-export function useExperienceMapAiControllerGetActivityStatuses<TData = Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError = CommonResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof experienceMapAiControllerGetActivityStatuses>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient 
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useExperienceMapAiControllerGetActivityStatuses<
+  TData = Awaited<
+    ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+  >,
+  TError = CommonResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof experienceMapAiControllerGetActivityStatuses>
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getExperienceMapAiControllerGetActivityStatusesQueryOptions(options);
 
-  const queryOptions = getExperienceMapAiControllerGetActivityStatusesQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
-
-
-
 /**
- * 채팅을 열었을 때, 그리고 채팅을 연 상태에서 처리가 끝났을 때 호출한다. 해당 활동의 최신 요청을 확인한 것으로 기록한다. 최신 요청이 처리 중이면 기록하지 않는다(완료 후 다시 호출). 요청이 없는 활동이어도 성공으로 응답한다.
+ * 채팅을 열었을 때, 그리고 채팅을 연 상태에서 처리가 끝났을 때 호출한다. 해당 활동의 최신 요청을 확인한 것으로 기록한다. 최신 요청이 처리 중이면 기록하지 않는다(완료 후 다시 호출). 요청이 없는 활동이어도 성공으로 응답한다. 저장 완료된 활동의 ID를 전달해야 하며, 임시 ID나 유효하지 않은 ID는 400으로 거절한다.
  * @summary 활동 결과 확인 처리
  */
 export const experienceMapAiControllerMarkSeen = (
-    blockId: string,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+  blockId: string,
+  options?: SecondParameter<typeof customInstance>,
+  signal?: AbortSignal,
 ) => {
-      
-      
-      return customInstance<ExperienceMapAiControllerMarkSeen200>(
-      {url: `/api/v1/experience-map/activity-status/${blockId}/seen`, method: 'POST', signal
+  return customInstance<ExperienceMapAiControllerMarkSeen200>(
+    {
+      url: `/api/v1/experience-map/activity-status/${blockId}/seen`,
+      method: 'POST',
+      signal,
     },
-      options);
-    }
-  
+    options,
+  );
+};
 
+export const getExperienceMapAiControllerMarkSeenMutationOptions = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>,
+    TError,
+    { blockId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customInstance>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>,
+  TError,
+  { blockId: string },
+  TContext
+> => {
+  const mutationKey = ['experienceMapAiControllerMarkSeen'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-export const getExperienceMapAiControllerMarkSeenMutationOptions = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>, TError,{blockId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>, TError,{blockId: string}, TContext> => {
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>,
+    { blockId: string }
+  > = (props) => {
+    const { blockId } = props ?? {};
 
-const mutationKey = ['experienceMapAiControllerMarkSeen'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+    return experienceMapAiControllerMarkSeen(blockId, requestOptions);
+  };
 
-      
+  return { mutationFn, ...mutationOptions };
+};
 
+export type ExperienceMapAiControllerMarkSeenMutationResult = NonNullable<
+  Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>
+>;
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>, {blockId: string}> = (props) => {
-          const {blockId} = props ?? {};
+export type ExperienceMapAiControllerMarkSeenMutationError = CommonResponse;
 
-          return  experienceMapAiControllerMarkSeen(blockId,requestOptions)
-        }
-
-
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ExperienceMapAiControllerMarkSeenMutationResult = NonNullable<Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>>
-    
-    export type ExperienceMapAiControllerMarkSeenMutationError = CommonResponse
-
-    /**
+/**
  * @summary 활동 결과 확인 처리
  */
-export const useExperienceMapAiControllerMarkSeen = <TError = CommonResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>, TError,{blockId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>,
-        TError,
-        {blockId: string},
-        TContext
-      > => {
-      return useMutation(getExperienceMapAiControllerMarkSeenMutationOptions(options), queryClient);
-    }
-    
+export const useExperienceMapAiControllerMarkSeen = <
+  TError = CommonResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>,
+      TError,
+      { blockId: string },
+      TContext
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof experienceMapAiControllerMarkSeen>>,
+  TError,
+  { blockId: string },
+  TContext
+> => {
+  return useMutation(
+    getExperienceMapAiControllerMarkSeenMutationOptions(options),
+    queryClient,
+  );
+};

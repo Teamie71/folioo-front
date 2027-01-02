@@ -9,8 +9,11 @@
 export interface UsageResDTO {
   /** 오늘(KST) 사용한 횟수. 실패한 턴은 제외된다. */
   used: number;
-  /** 모든 에이전트 합산 일일 한도 */
-  limit: number;
+  /**
+   * 일일 한도. 제한이 없어 항상 null이다.
+   * @nullable
+   */
+  limit: number | null;
   /** 사용 횟수가 초기화되는 시각 (다음 KST 자정) */
   reset_at: string;
 }

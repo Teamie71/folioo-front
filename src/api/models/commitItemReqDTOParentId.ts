@@ -7,6 +7,7 @@
  */
 
 /**
+ * add: 새 블록의 부모. move: 도착 부모(같은 활동 안).
  * @nullable
  */
 export type CommitItemReqDTOParentId = { [key: string]: unknown } | null;

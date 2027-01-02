@@ -2,11 +2,11 @@
 
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { ContributionBar } from '@/features/experience/components/ContributionBar';
+// import { ContributionBar } from '@/features/experience/components/ContributionBar';
 
 interface TextPortfolioCardProps {
   portfolio: any;
-  handleContributionSave: (value: number) => void;
+  // handleContributionSave: (value: number) => void;
   hopeJobTag: string;
   exportContentRef: React.RefObject<HTMLDivElement | null>;
   isLoading: boolean;
@@ -19,7 +19,7 @@ interface TextPortfolioCardProps {
 
 const TextPortfolioCard = ({
   portfolio,
-  handleContributionSave,
+  // handleContributionSave,
   hopeJobTag,
   exportContentRef,
   isLoading,
@@ -33,7 +33,7 @@ const TextPortfolioCard = ({
     <div className='flex flex-col rounded-[2.5rem] px-[3.5rem] py-[4rem] shadow-[0px_2px_8px_0px_rgba(0,0,0,0.2)]'>
       {/* 기여도 & 태그 영역 */}
       <div className='flex items-center justify-between'>
-        {/* 기여도 */}
+        {/* 기여도 기능 폐기로 임시 비활성화
         <ContributionBar
           initialValue={
             portfolio?.contributionRate != null
@@ -43,6 +43,7 @@ const TextPortfolioCard = ({
           duration={300}
           onSave={handleContributionSave}
         />
+        */}
 
         {/* 직무 태그 */}
         <div className='rounded-[3.75rem] border-[0.09375rem] border-[#5060C5] bg-[#F6F5FF] px-[1.75rem] py-[0.25rem] text-[1rem] font-semibold text-[#5060C5]'>

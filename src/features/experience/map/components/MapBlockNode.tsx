@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  useActivityLocked,
+  guardActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
 import { memo, useRef } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { cn } from '@/utils/utils';
@@ -54,10 +58,13 @@ function MapBlockNodeComponent({ data }: NodeProps) {
   const deleteBlock = useExperienceListStore((s) => s.deleteBlock);
   const openModal = useExperienceListStore((s) => s.openModal);
 
+  const experienceId =
+    node.kind === 'experience' ? node.refId : node.experienceId;
+  const locked = useActivityLocked(experienceId);
   const addAction = useMapBlockAdd(node);
 
   const isActive = activeId === node.id;
-  const isEditing = editingId === node.id;
+  const isEditing = !locked && editingId === node.id;
   const isDragging = draggingId === node.id;
   const isSection = node.level === 3;
   const isTitle = node.level <= 2;
@@ -68,7 +75,7 @@ function MapBlockNodeComponent({ data }: NodeProps) {
     !blockSelectionMode && node.level <= 4 && addAction != null;
 
   // 미분류 그룹은 선택 상태로 전환되지 않으므로 체크 표시도 띄우지 않는다.
-  const showCheck = blockSelectionMode && node.deletable;
+  const showCheck = !locked && blockSelectionMode && node.deletable;
 
   const commitText = (next: string) => {
     if (node.kind === 'group') {
@@ -181,7 +188,7 @@ function MapBlockNodeComponent({ data }: NodeProps) {
         <MapBlockText
           value={node.text}
           placeholder={node.placeholder ?? ''}
-          editable={node.editable}
+          editable={!locked && node.editable}
           maxLength={isTitle ? TITLE_MAX_LENGTH : BLOCK_MAX_LENGTH}
           editing={isEditing}
           onEditingChange={(editing) => onEditingChange(node.id, editing)}
@@ -189,7 +196,10 @@ function MapBlockNodeComponent({ data }: NodeProps) {
         />
       </div>
 
-      <div className='absolute top-0 left-full flex h-full items-center gap-[4px] pl-[8px]'>
+      <div
+        onClickCapture={guardActivityEdit(experienceId)}
+        className='absolute top-0 left-full flex h-full items-center gap-[4px] pl-[8px]'
+      >
         {showAddOnHover && addAction?.kind === 'direct' && (
           <HoverTooltip label='클릭하여 하위 블록 추가'>
             <button

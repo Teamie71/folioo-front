@@ -1,6 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { LoginRequiredModal } from '@/components/LoginRequiredModal';
 import styles from '@/styles/experience-agent.module.css';
 import {
   ExperienceAgentConversation,
@@ -10,18 +12,15 @@ import { AgentIcon } from '@/components/icons/agent/AgentIcon';
 import { AgentValidationToast } from './AgentValidationToast';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ExperienceAgentSkeleton } from './ExperienceAgentSkeleton';
-import {
-  AGENT_DAILY_LIMIT,
-  AGENT_LIMIT_DISPLAY_REMAINING,
-} from '@/features/experience/list/model/agentUsage';
 import { AgentComposer, type AgentComposerFile } from './agent/AgentComposer';
+import { normalizeAgentError } from '../api/experienceAgentError';
+import type { AgentMessageAttachment } from '../model/agentAttachments';
 import { AgentErrorState } from './agent/AgentErrorState';
 import { AgentPromptCards } from './agent/AgentPromptCards';
+import { formatAgentActionErrorMessage } from './agent/AgentToast';
 
 type Props = {
   conversation?: AgentConversation;
-  dailyChatCount?: number;
-  dailyChatLimit?: number;
   input: string;
   onInputChange: (value: string) => void;
   /** 기존 단일 첨부 호환 props */
@@ -29,7 +28,11 @@ type Props = {
   onAttachmentChange?: (file: File | null) => void;
   /** v.3A 다중 첨부 props (최대 5개, uploading/error 상태 포함) */
   attachments?: readonly AgentComposerFile[];
-  onAttachmentsChange?: (files: AgentComposerFile[]) => void;
+  onAttachmentsChange?: (
+    files: AgentComposerFile[],
+    onUploadError?: () => void,
+  ) => void | string;
+  onReattach?: (file: AgentMessageAttachment) => string;
   onSend?: (
     text: string,
     file: File | null,
@@ -66,14 +69,13 @@ function toComposerFile(file: File): AgentComposerFile {
 
 export function ExperienceAgentMain({
   conversation,
-  dailyChatCount = 0,
-  dailyChatLimit = AGENT_DAILY_LIMIT,
   input,
   onInputChange,
   attachment = null,
   onAttachmentChange,
   attachments: controlledAttachments,
   onAttachmentsChange,
+  onReattach,
   onSend,
   onSendFiles,
   onStop,
@@ -85,6 +87,22 @@ export function ExperienceAgentMain({
   mobile = false,
 }: Props) {
   const accessToken = useAuthStore((state) => state.accessToken);
+  const guest = useAuthStore(
+    (state) =>
+      state.sessionRestoreAttempted &&
+      !state.accessToken &&
+      !state.sessionExpired,
+  );
+  const router = useRouter();
+  const [loginRequired, setLoginRequired] = useState(false);
+  useEffect(() => {
+    if (!loginRequired || !guest) return;
+    const timer = window.setTimeout(() => {
+      const returnTo = window.location.pathname + window.location.search;
+      router.push(`/login?redirect_to=${encodeURIComponent(returnTo)}`);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [guest, loginRequired, router]);
   const [submitting, setSubmitting] = useState(false);
   const sendInFlight = useRef(false);
 
@@ -93,22 +111,35 @@ export function ExperienceAgentMain({
     conversation &&
     (conversation.messages.length ||
       conversation.isWorking ||
+      conversation.activeSelection ||
+      conversation.stopped ||
       conversation.failure),
   );
-  const [sentOnce, setSentOnce] = useState(false);
-  const docked = sentOnce || hasConversation || Boolean(effectiveLoadError);
-
-  const limit = Math.max(1, Math.floor(dailyChatLimit));
-  const usedCount = Math.max(0, Math.min(limit, Math.floor(dailyChatCount)));
-  const showCount = usedCount >= limit - AGENT_LIMIT_DISPLAY_REMAINING;
-  const limitReached = usedCount >= limit;
-  const limitMessage = `오늘 사용 가능한 ${limit}회를 모두 사용했어요. 내일 다시 이어서 도와드릴게요.`;
+  const [sentCount, setSentCount] = useState(0);
+  const docked =
+    sentCount > 0 || hasConversation || Boolean(effectiveLoadError);
 
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const scrollContainer = useRef<HTMLDivElement>(null);
+  const followBottom = useRef(true);
   const composer = useRef<HTMLDivElement>(null);
   const composerBeforeDock = useRef<DOMRect | null>(null);
   const [composerHeight, setComposerHeight] = useState(48);
+  const [composerVisible, setComposerVisible] = useState(false);
+
+  // 닫힌 PC 패널도 대화 복구를 계속한다. 입력창이 패널 안에 들어온 뒤에만
+  // 포털 토스트를 마운트해서 화면 밖에 표시되거나 미리 만료되지 않게 한다.
+  useEffect(() => {
+    const element = composer.current;
+    if (mobile || historyLoading || !element) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setComposerVisible(entry.intersectionRatio >= 0.99),
+      { threshold: 0.99 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [historyLoading, mobile]);
 
   const resolvedAttachments: readonly AgentComposerFile[] = useMemo(() => {
     if (controlledAttachments !== undefined) return controlledAttachments;
@@ -127,7 +158,10 @@ export function ExperienceAgentMain({
   const handleAddFiles = (files: File[]) => {
     if (onAttachmentsChange) {
       const next = [...resolvedAttachments, ...files.map(toComposerFile)];
-      onAttachmentsChange(next);
+      const message = onAttachmentsChange(next, () =>
+        showNotice(formatAgentActionErrorMessage('업로드')),
+      );
+      if (message) showNotice(message);
       return;
     }
     if (onAttachmentChange && files[0]) {
@@ -144,9 +178,47 @@ export function ExperienceAgentMain({
   };
 
   const clearAttachments = () => {
-    if (onAttachmentsChange) onAttachmentsChange([]);
+    if (onAttachmentsChange)
+      onAttachmentsChange(
+        resolvedAttachments.filter((file) => file.status === 'error'),
+      );
     else onAttachmentChange?.(null);
   };
+
+  const selection =
+    historyLoading || effectiveLoadError
+      ? undefined
+      : conversation?.activeSelection?.selection;
+
+  // 새 선택 카드가 나타난 경우에만 하단 추적을 다시 시작한다.
+  useLayoutEffect(() => {
+    if (selection?.selection_id) followBottom.current = true;
+  }, [selection?.request_id, selection?.selection_id]);
+
+  // 이력보다 늦게 복원되는 중지·실패 안내는 messages 밖에 렌더링된다.
+  // 이전 대화를 읽으려고 위로 스크롤한 경우에는 위치를 유지한다.
+  const lastMessage = conversation?.messages.at(-1);
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (container && hasConversation && followBottom.current) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [
+    historyLoading,
+    hasConversation,
+    sentCount,
+    selection?.request_id,
+    selection?.selection_id,
+    lastMessage?.id,
+    lastMessage?.content,
+    conversation?.isWorking,
+    conversation?.workingText,
+    conversation?.stopped,
+    conversation?.failure?.code,
+    conversation?.failure?.message,
+    conversation?.failure?.retryable,
+    composerHeight,
+  ]);
 
   useLayoutEffect(() => {
     if (!docked || !composerBeforeDock.current || !composer.current) return;
@@ -168,21 +240,37 @@ export function ExperienceAgentMain({
   const [notice, setNotice] = useState<{ message: string; id: number } | null>(
     null,
   );
-  const showNotice = (message: string) =>
+  const actionError = conversation?.actionError;
+  const toast = notice
+    ? { ...notice, onDismiss: () => setNotice(null) }
+    : actionError && {
+        id: actionError.action,
+        message: formatAgentActionErrorMessage(actionError.action),
+        onDismiss: actionError.onDismiss,
+      };
+  const showNotice = (message: string) => {
+    actionError?.onDismiss();
     setNotice((prev) => ({ message, id: (prev?.id ?? 0) + 1 }));
+  };
+  const showActionError = (action: string, cause?: unknown) => {
+    if (cause instanceof DOMException && cause.name === 'AbortError') return;
+    const serverMessage = cause
+      ? normalizeAgentError(cause).info.serverMessage
+      : undefined;
+    showNotice(serverMessage ?? formatAgentActionErrorMessage(action));
+  };
 
   const hasUploading = resolvedAttachments.some(
     (item) => item.status === 'uploading',
   );
   const canSend = Boolean(
-    accessToken &&
-    ready &&
-    (onSendFiles || onSend) &&
-    !limitReached &&
+    (guest ? onSendFiles : accessToken && ready && (onSendFiles || onSend)) &&
+    !loginRequired &&
     !isWorking &&
     !submitting &&
     !hasUploading &&
-    (input.trim() || resolvedAttachments.length > 0),
+    (input.trim() ||
+      resolvedAttachments.some((file) => file.status !== 'error')),
   );
 
   const send = async () => {
@@ -194,13 +282,16 @@ export function ExperienceAgentMain({
         if (!docked) {
           composerBeforeDock.current =
             composer.current?.getBoundingClientRect() ?? null;
-          setSentOnce(true);
         }
-        onInputChange('');
+        followBottom.current = true;
+        setSentCount((count) => count + 1);
+        // 접수를 기다리는 동안 사용자가 작성한 다음 메시지는 지우지 않는다.
+        if (textarea.current?.value === input) onInputChange('');
         clearAttachments();
       };
       if (onSendFiles) {
         await onSendFiles(input, resolvedAttachments, onAccepted);
+        if (guest) setLoginRequired(true);
       } else if (onSend) {
         await onSend(
           input,
@@ -209,11 +300,7 @@ export function ExperienceAgentMain({
         );
       }
     } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        showNotice(
-          cause instanceof Error ? cause.message : '채팅을 전송하지 못했어요.',
-        );
-      }
+      showActionError('전송', cause);
     } finally {
       sendInFlight.current = false;
       setSubmitting(false);
@@ -224,14 +311,23 @@ export function ExperienceAgentMain({
     return <ExperienceAgentSkeleton mobile={mobile} />;
   }
 
+  const dockedSpace = composerHeight + 44;
+  // 선택 카드의 하단 그림자가 보이도록 스크롤 여백은 유지하고 배경만 줄인다.
+  const backdropHeight = selection ? dockedSpace - 8 : dockedSpace;
+
   return (
     <div
+      ref={scrollContainer}
+      onScroll={({ currentTarget }) => {
+        const { scrollTop, scrollHeight, clientHeight } = currentTarget;
+        followBottom.current = scrollHeight - clientHeight - scrollTop <= 2;
+      }}
       className={`${styles.mainScroll} ${styles.contentFadeIn} flex min-h-0 flex-1 flex-col overflow-y-auto ${mobile ? 'px-[16px]' : 'px-[20px]'}`}
       style={{
         paddingBottom: docked
           ? mobile
-            ? `calc(${composerHeight + 44}px + env(safe-area-inset-bottom))`
-            : composerHeight + 44
+            ? `calc(${dockedSpace}px + env(safe-area-inset-bottom))`
+            : dockedSpace
           : 32,
       }}
       data-agent-main
@@ -239,12 +335,22 @@ export function ExperienceAgentMain({
       {effectiveLoadError ? (
         <AgentErrorState
           message={effectiveLoadError.message}
+          retryLabel='다시 시도'
           onRetry={effectiveLoadError.onRetry}
         />
       ) : hasConversation && conversation ? (
         <ExperienceAgentConversation
           {...conversation}
-          onRetryBlocked={showNotice}
+          onActionError={showActionError}
+          onReattach={
+            onReattach && !submitting
+              ? (file) => {
+                  const message = onReattach(file);
+                  if (message) showNotice(message);
+                  else textarea.current?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
         />
       ) : (
         <div
@@ -265,7 +371,7 @@ export function ExperienceAgentMain({
         textareaRef={textarea}
         input={input}
         onInputChange={(value) => {
-          if (!limitReached) setNotice(null);
+          setNotice(null);
           onInputChange(value);
         }}
         attachments={resolvedAttachments}
@@ -275,26 +381,14 @@ export function ExperienceAgentMain({
         onSend={send}
         onStop={
           onStop
-            ? () =>
-                onStop().catch((cause) =>
-                  showNotice(
-                    cause instanceof Error
-                      ? cause.message
-                      : '작업을 중지하지 못했어요.',
-                  ),
-                )
+            ? () => onStop().catch((cause) => showActionError('중지', cause))
             : undefined
         }
         canSend={canSend && !effectiveLoadError}
-        isWorking={isWorking}
+        isWorking={isWorking && Boolean(onStop)}
         docked={docked}
         hasConversation={hasConversation}
         mobile={mobile}
-        showCount={showCount}
-        usedCount={usedCount}
-        limit={limit}
-        limitReached={limitReached}
-        limitMessage={limitMessage}
         onHeightChange={setComposerHeight}
       />
 
@@ -304,8 +398,8 @@ export function ExperienceAgentMain({
           className={`${styles.dockedComposerBackdrop} ${mobile ? styles.mobileDockedComposerBackdrop : ''}`}
           style={{
             height: mobile
-              ? `calc(${composerHeight + 44}px + env(safe-area-inset-bottom))`
-              : composerHeight + 44,
+              ? `calc(${backdropHeight}px + env(safe-area-inset-bottom))`
+              : backdropHeight,
           }}
         />
       )}
@@ -315,20 +409,26 @@ export function ExperienceAgentMain({
           className='mt-[20px]'
           onSelectPrompt={(prompt, requiresFile) => {
             onInputChange(prompt);
-            if (limitReached) showNotice(limitMessage);
-            else setNotice(null);
+            setNotice(null);
             textarea.current?.focus({ preventScroll: true });
             if (requiresFile) fileInput.current?.click();
           }}
         />
       )}
 
-      {notice && (
+      {toast && (mobile || composerVisible) && (
         <AgentValidationToast
-          key={notice.id}
-          message={notice.message}
+          key={toast.id}
+          message={toast.message}
           anchor={composer}
-          onDismiss={() => setNotice(null)}
+          onDismiss={toast.onDismiss}
+        />
+      )}
+
+      {guest && (
+        <LoginRequiredModal
+          open={loginRequired}
+          onOpenChange={setLoginRequired}
         />
       )}
 

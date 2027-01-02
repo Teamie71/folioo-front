@@ -11,4 +11,6 @@ export interface IssueTicketReqDTO {
   block_id: string;
   /** 재시도 시 실패한 요청의 request_id를 그대로 전달하면 새 UUID를 생성하지 않고 재사용합니다. */
   request_id?: string;
+  /** 이번 턴에 첨부할 파일 ID(POST /attachments로 올리고 complete까지 마친 READY 파일). 턴당 최대 5개, 중복 불가. **사용자가 첨부한 순서대로** 보낸다. 이 순서가 티켓 aids와 AI 서버의 파일 조회 결과에 그대로 쓰여 "첫 번째 문서"처럼 순서로 파일을 가리킬 수 있다. 재시도할 때는 처음과 같은 값과 순서를 보내야 한다. */
+  attachment_ids?: string[];
 }

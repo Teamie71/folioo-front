@@ -1,73 +1,46 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
+import { useAgentTextDraft } from '@/features/experience/list/model/agentStatusStore';
 import { ExperienceAgentMain } from '@/features/experience/list/components/ExperienceAgentMain';
-import { markAgentStatusSeen } from '@/features/experience/list/api/experienceAgentStatus';
+import { useAgentSeen } from '@/features/experience/list/hooks/useAgentSeen';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
-import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
+import { useAgentAttachments } from '@/features/experience/list/hooks/useAgentAttachments';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import { useAuthStore } from '@/store/useAuthStore';
 
 type Props = {
   experienceId: string;
   view: WorkspaceView;
+  sheetReady: boolean;
 };
 
-export function MobileConnectedAgent({ experienceId, view }: Props) {
+export function MobileConnectedAgent({
+  experienceId,
+  view,
+  sheetReady,
+}: Props) {
   const agent = useExperienceAgent(experienceId, view);
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionRestoreAttempted = useAuthStore(
     (state) => state.sessionRestoreAttempted,
   );
-  const status = useAgentStatusStore(
-    (state) => state.byExperienceId[experienceId],
-  );
-  const acknowledge = useAgentStatusStore((state) => state.acknowledge);
-  const queryClient = useQueryClient();
-  const markedRequestId = useRef<string | null>(null);
-  const markedOpen = useRef(false);
-  const [input, setInput] = useState('');
-  const [attachment, setAttachment] = useState<File | null>(null);
+  const [input, setInput] = useAgentTextDraft(experienceId);
+  const attachments = useAgentAttachments(experienceId, setInput);
 
-  useEffect(() => {
-    if (!accessToken) return;
-    const terminal = status && status.kind !== 'working';
-    if (terminal && markedRequestId.current === status.requestId) return;
-    if (terminal) {
-      markedRequestId.current = status.requestId;
-    } else {
-      if (markedOpen.current) return;
-      markedOpen.current = true;
-    }
-    void markAgentStatusSeen(experienceId)
-      .then(() => {
-        if (!terminal) return;
-        acknowledge(experienceId, status.requestId);
-        void queryClient.invalidateQueries({
-          queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
-        });
-      })
-      .catch(() => {
-        if (terminal) markedRequestId.current = null;
-        else markedOpen.current = false;
-      });
-  }, [accessToken, status, experienceId, acknowledge, queryClient]);
+  useAgentSeen(experienceId, true);
 
   return (
     <ExperienceAgentMain
       mobile
-      conversation={agent.conversation}
-      dailyChatCount={
-        agent.limitReached ? agent.dailyChatLimit : (agent.dailyChatCount ?? 0)
-      }
-      dailyChatLimit={agent.dailyChatLimit}
+      conversation={{
+        ...agent.conversation,
+        actionError: sheetReady
+          ? (attachments.actionError ?? agent.conversation.actionError)
+          : undefined,
+      }}
       input={input}
       onInputChange={setInput}
-      attachment={attachment}
-      onAttachmentChange={setAttachment}
-      onSend={agent.send}
+      {...attachments.composerProps(agent.send)}
       onStop={agent.stop}
       ready={agent.ready}
       historyLoading={

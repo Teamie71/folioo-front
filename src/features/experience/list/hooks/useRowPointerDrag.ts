@@ -7,6 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { blockActivityEdit } from '../model/agentStatusStore';
 import {
   type DragPayload,
   type DragSize,
@@ -91,6 +92,10 @@ export function useRowPointerDrag({
   const beginDrag = useCallback(
     (clientX: number, clientY: number, pointerId: number) => {
       if (draggingRef.current || !pressedRef.current) return;
+      if (payload.type === 'block' && blockActivityEdit(payload.experienceId)) {
+        reset();
+        return;
+      }
       draggingRef.current = true;
       const el = measureEl();
       const rect = el?.getBoundingClientRect();
@@ -104,7 +109,7 @@ export function useRowPointerDrag({
         captureElRef.current?.setPointerCapture(pointerId);
       } catch {}
     },
-    [measureEl, onDragBegin, onDragMove, payload],
+    [measureEl, onDragBegin, onDragMove, payload, reset],
   );
 
   const onPointerDown = useCallback(

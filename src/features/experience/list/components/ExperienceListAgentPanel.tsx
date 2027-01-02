@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/utils/utils';
 import { ListChevronIcon } from '@/components/icons/ListChevronIcon';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
@@ -16,13 +15,19 @@ import {
   AGENT_PANEL_MODE,
   type AgentPanelMode,
 } from '@/features/experience/list/constants';
+import { useAgentSeen } from '@/features/experience/list/hooks/useAgentSeen';
 import { useExperienceAgent } from '@/features/experience/list/hooks/useExperienceAgent';
+import {
+  useAgentAttachments,
+  type AgentAttachmentControls,
+} from '@/features/experience/list/hooks/useAgentAttachments';
 import type { WorkspaceView } from '@/features/experience/workspace/model/workspaceView';
 import type { Experience } from '@/features/experience/list/types';
-import { useAgentStatusStore } from '@/features/experience/list/model/agentStatusStore';
+import {
+  useAgentStatusStore,
+  useAgentTextDraft,
+} from '@/features/experience/list/model/agentStatusStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { markAgentStatusSeen } from '@/features/experience/list/api/experienceAgentStatus';
-import { getExperienceMapAiControllerGetActivityStatusesQueryKey } from '@/api/endpoints/experiencemap-ai-integration/experiencemap-ai-integration';
 import Image from 'next/image';
 import { KakaoMoveModal } from './KakaoMoveModal';
 import { HoverTooltip } from '@/components/HoverTooltip';
@@ -37,7 +42,6 @@ import {
   AgentStatusIndicator,
   agentStatusLabel,
 } from '@/features/experience/list/components/AgentStatusIndicator';
-import type { AgentComposerFile } from './agent/AgentComposer';
 import { AgentErrorState } from './agent/AgentErrorState';
 
 const PANEL_MIN_WIDTH = 400;
@@ -80,79 +84,37 @@ function ConnectedAgent({
   visible,
   view,
   conversationOverride,
-  dailyChatCount,
   input,
   onInputChange,
   attachments,
-  onAttachmentsChange,
 }: {
   experienceId: string;
   visible: boolean;
   view: WorkspaceView;
   conversationOverride?: AgentConversation;
-  dailyChatCount: number;
   input: string;
   onInputChange: (value: string) => void;
-  attachments: readonly AgentComposerFile[];
-  onAttachmentsChange: (files: AgentComposerFile[]) => void;
+  attachments: AgentAttachmentControls;
 }) {
   const agent = useExperienceAgent(experienceId, view);
-  const status = useAgentStatusStore(
-    (state) => state.byExperienceId[experienceId],
-  );
-  const acknowledge = useAgentStatusStore((state) => state.acknowledge);
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionRestoreAttempted = useAuthStore(
     (state) => state.sessionRestoreAttempted,
   );
-  const queryClient = useQueryClient();
-  const markedOpen = useRef(false);
-  const markedRequestId = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) {
-      markedOpen.current = false;
-      return;
-    }
-    if (!accessToken) return;
-    const terminal = status && status.kind !== 'working';
-    if (terminal) {
-      if (markedRequestId.current === status.requestId) return;
-      markedRequestId.current = status.requestId;
-      markedOpen.current = true;
-    } else {
-      if (markedOpen.current) return;
-      markedOpen.current = true;
-    }
-    void markAgentStatusSeen(experienceId)
-      .then(() => {
-        if (terminal) {
-          acknowledge(experienceId, status.requestId);
-          void queryClient.invalidateQueries({
-            queryKey: getExperienceMapAiControllerGetActivityStatusesQueryKey(),
-          });
-        }
-      })
-      .catch(() => {
-        if (terminal) markedRequestId.current = null;
-        else markedOpen.current = false;
-      });
-  }, [visible, accessToken, status, acknowledge, experienceId, queryClient]);
+  useAgentSeen(experienceId, visible);
 
   return (
     <ExperienceAgentMain
-      conversation={conversationOverride ?? agent.conversation}
-      dailyChatCount={
-        agent.limitReached
-          ? agent.dailyChatLimit
-          : (agent.dailyChatCount ?? dailyChatCount)
+      conversation={
+        conversationOverride ?? {
+          ...agent.conversation,
+          actionError:
+            attachments.actionError ?? agent.conversation.actionError,
+        }
       }
-      dailyChatLimit={agent.dailyChatLimit}
       input={input}
       onInputChange={onInputChange}
-      attachments={attachments}
-      onAttachmentsChange={onAttachmentsChange}
-      onSend={agent.send}
+      {...attachments.composerProps(agent.send)}
       onStop={agent.stop}
       ready={agent.ready}
       historyLoading={
@@ -167,14 +129,11 @@ function ConnectedAgent({
 
 export function ExperienceListAgentPanel({
   conversations = {},
-  dailyChatCount = 0,
   view = 'list',
   mode = AGENT_PANEL_MODE,
   listLoadError,
 }: {
   conversations?: Readonly<Record<string, AgentConversation>>;
-  /** 로그인 사용자 전체 활동의 서버 기준 일일 합산 횟수 */
-  dailyChatCount?: number;
   view?: WorkspaceView;
   mode?: AgentPanelMode;
   /** 에이전트 리스트 불러오기 실패(3-1) 상태 제어용 */
@@ -215,14 +174,21 @@ export function ExperienceListAgentPanel({
 
   useEffect(() => {
     if (!kakaoModalOpen || !accessToken) return;
-    setKakaoPending(true);
-    setKakaoError('');
+    let active = true;
     void getKakaoLinkStatus()
-      .then(setKakaoLinked)
-      .catch(() =>
-        setKakaoError('연결 상태를 확인하지 못했어요. 다시 시도해 주세요.'),
-      )
-      .finally(() => setKakaoPending(false));
+      .then((linked) => {
+        if (active) setKakaoLinked(linked);
+      })
+      .catch(() => {
+        if (active)
+          setKakaoError('연결 상태를 확인하지 못했어요. 다시 시도해 주세요.');
+      })
+      .finally(() => {
+        if (active) setKakaoPending(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [kakaoModalOpen, accessToken]);
 
   const openKakaoModal = () => {
@@ -231,6 +197,8 @@ export function ExperienceListAgentPanel({
       setLoginRequiredOpen(true);
       return;
     }
+    setKakaoPending(true);
+    setKakaoError('');
     setKakaoLinked(null);
     setKakaoModalOpen(true);
   };
@@ -275,10 +243,8 @@ export function ExperienceListAgentPanel({
       ? experiences.find((item) => item.id === selection.id)
       : undefined;
   const showInitialSkeleton = !sessionRestoreAttempted || isContentLoading;
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [attachments, setAttachments] = useState<
-    Record<string, AgentComposerFile[]>
-  >({});
+  const [input, onInputChange] = useAgentTextDraft(experience?.id);
+  const attachments = useAgentAttachments(experience?.id, onInputChange);
   const [panelWidth, setPanelWidth] = useState(PANEL_MIN_WIDTH);
   const reduceMotion = useReducedMotion();
   const [isResizing, setIsResizing] = useState(false);
@@ -353,15 +319,23 @@ export function ExperienceListAgentPanel({
         inert={!open}
       >
         <header className='flex shrink-0 items-center gap-[6px] px-[20px] pt-[24px]'>
-          <button
-            type='button'
-            onClick={onToggle}
-            className='flex size-[32px] cursor-pointer items-center justify-center rounded-[8px]'
-            aria-label='AI 에이전트 접기'
-            tabIndex={open ? 0 : -1}
+          <HoverTooltip
+            label='클릭하여 에이전트 탭 닫기'
+            placement='bottom'
+            align='start'
+            gap={8}
+            suppressUntilPointerLeave
           >
-            <SidebarPanelIcon className='size-[20px]' />
-          </button>
+            <button
+              type='button'
+              onClick={onToggle}
+              className='flex size-[32px] cursor-pointer items-center justify-center rounded-[8px]'
+              aria-label='AI 에이전트 접기'
+              tabIndex={open ? 0 : -1}
+            >
+              <SidebarPanelIcon className='size-[20px]' />
+            </button>
+          </HoverTooltip>
           <h2 className='text-gray9 min-w-0 flex-1 text-[16px] leading-[24px] font-semibold tracking-normal break-words'>
             {isComingSoon || showInitialSkeleton
               ? 'AI 에이전트'
@@ -411,6 +385,7 @@ export function ExperienceListAgentPanel({
                 listLoadError ? (
                   <AgentErrorState
                     message={listLoadError.message}
+                    retryLabel='다시 시도'
                     onRetry={listLoadError.onRetry}
                   />
                 ) : (
@@ -493,18 +468,9 @@ export function ExperienceListAgentPanel({
                   visible={open}
                   view={view}
                   conversationOverride={conversations[experience.id]}
-                  dailyChatCount={dailyChatCount}
-                  input={drafts[experience.id] ?? ''}
-                  onInputChange={(value) =>
-                    setDrafts((prev) => ({ ...prev, [experience.id]: value }))
-                  }
-                  attachments={attachments[experience.id] ?? []}
-                  onAttachmentsChange={(files) =>
-                    setAttachments((prev) => ({
-                      ...prev,
-                      [experience.id]: files,
-                    }))
-                  }
+                  input={input}
+                  onInputChange={onInputChange}
+                  attachments={attachments}
                 />
               )}
             </motion.div>

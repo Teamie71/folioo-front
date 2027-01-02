@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  useActivityLocked,
+  guardActivityEdit,
+} from '@/features/experience/list/model/agentStatusStore';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '@/utils/utils';
 import { useExperienceListStore } from '@/store/useExperienceListStore';
@@ -100,6 +104,7 @@ export function MobileExperienceSection({
   // editable 값과 무관하게 화면설계서의 kind 규칙을 우선한다.
   const canRename = block.kind === 'free';
 
+  const locked = useActivityLocked(dnd.experienceId);
   const { rowDragProps } = useRowPointerDrag({
     payload: {
       type: 'block',
@@ -184,6 +189,9 @@ export function MobileExperienceSection({
           <div
             className='min-w-0 flex-1 text-left'
             data-no-row-drag={canRename ? '' : undefined}
+            onClickCapture={
+              canRename ? guardActivityEdit(dnd.experienceId) : undefined
+            }
           >
             <EditableLabel
               value={canRename ? block.text : title}
@@ -192,7 +200,7 @@ export function MobileExperienceSection({
                   ? DEFAULT_BLOCK_PLACEHOLDER
                   : SECTION_TITLE[block.kind]
               }
-              editable={canRename}
+              editable={!locked && canRename}
               editOn='click'
               maxLength={500}
               onCommit={(next) =>
@@ -210,7 +218,11 @@ export function MobileExperienceSection({
           </div>
         </div>
 
-        <div className={mobileRowActionsCls} data-no-row-drag>
+        <div
+          className={mobileRowActionsCls}
+          data-no-row-drag
+          onClickCapture={guardActivityEdit(dnd.experienceId)}
+        >
           <MenuButton
             items={menu}
             variant='block'
@@ -232,6 +244,7 @@ export function MobileExperienceSection({
             className='relative'
             onDragOver={onDragOverInsideOnly}
             onDrop={onDropInsideOnly}
+            onClickCapture={guardActivityEdit(dnd.experienceId)}
           >
             <DropIndicator
               visible={hint === 'inside'}
